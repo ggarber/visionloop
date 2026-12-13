@@ -15,7 +15,7 @@ dependencies = [
     "numpy>=1.21",
     "websockets>=13",                       # TransportNode over WebSocket
     "httpx>=0.27",                          # OpenAIModel, OpenAIDetector, WebhookChannel
-    "opencv-python-headless>=4.5,<5",       # YoloDetector (OpenCV DNN; 5 dropped the Darknet loader)
+    "opencv-python-headless>=4.5,<6",       # YoloDetector (OpenCV DNN; 5 dropped the Darknet loader)
     "chromadb>=1.0",                        # ChromaMemory
     "torch>=2.4",                           # HostedModel, LayaDetector
     "torchvision>=0.19",
@@ -76,12 +76,12 @@ known-first-party = ["visionloop"]
 # Documentation site (docs/, mkdocs.yml): `make docs` / `make docs-serve`.
 # Linting, packaging checks: `make lint`, `make build`.
 dev = [
-    "ruff==0.14.0",
-    "build==1.3.0",
+    "ruff==0.17.7",
+    "build==1.6.1",
     "twine==7.0.0",
 ]
 docs = [
     "mkdocs-material==9.7.7",
     "mkdocstrings[python]==1.0.6",
-    "pymdown-extensions==10.21.3",
+    "pymdown-extensions==12.3",
 ]
