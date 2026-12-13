@@ -156,7 +156,7 @@ def main():
         for e in examples:
             print(e.name + ("  (needs %s)" % ", ".join(e.needs) if e.needs else ""))
         return 0
-    logdir = args.logs or tempfile.mkdtemp(prefix="visiongraph-examples-")
+    logdir = args.logs or tempfile.mkdtemp(prefix="visionloop-examples-")
     os.makedirs(logdir, exist_ok=True)
     video = os.path.join(logdir, "test.mp4")
     make_video(video)

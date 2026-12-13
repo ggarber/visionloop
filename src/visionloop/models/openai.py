@@ -1,6 +1,6 @@
 """OpenAIModel: OpenAI chat completions, or any server that speaks the same API.
 
-pip install git+https://github.com/ggarber/visiongraph. Credentials: constructor arguments win, then the environment
+pip install visionloop. Credentials: constructor arguments win, then the environment
 (OPENAI_API_KEY, OPENAI_BASE_URL). The key is only ever sent in the Authorization header: it
 isn't logged, put in errors or shown by repr().
 """

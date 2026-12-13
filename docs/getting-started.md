@@ -3,7 +3,7 @@
 ## Install
 
 ```bash
-pip install git+https://github.com/ggarber/visiongraph
+pip install visionloop
 ```
 
 That's everything: the detectors (Laya, YOLO, OpenAI), the models (Qwen3.5 in this process, OpenAI), memory, the transport and notifications. You also need `ffmpeg` and `ffprobe` on `PATH` (`brew install ffmpeg`, `apt install ffmpeg`). The example below needs nothing else: no GPU, no API key, no model download.
@@ -12,16 +12,16 @@ That's everything: the detectors (Laya, YOLO, OpenAI), the models (Qwen3.5 in th
 
 A video file goes through a `MediaSource` in 4 s chunks. A `DetectionNode` decodes each chunk and asks a tiny detector of its own whether the picture moves. The `AgentNode` keeps one context line per chunk and, at the end, asks its model what to do. The model is a stand-in with one rule, so it runs anywhere.
 
-The whole file is [`examples/getting_started/agent.py`](https://github.com/ggarber/visiongraph/tree/main/examples/getting_started/agent.py). Without `--source` it makes a 12 s test video first: 4 s of a still picture, then a moving test pattern.
+The whole file is [`examples/getting_started/agent.py`](https://github.com/ggarber/visionloop/tree/main/examples/getting_started/agent.py). Without `--source` it makes a 12 s test video first: 4 s of a still picture, then a moving test pattern.
 
 ```python
 from PIL import ImageChops, ImageStat
 
-from visiongraph import ContextUpdate, DetectionResult, Graph, AgentResult, ToolResponse
-from visiongraph.agent import AgentNode, Tool
-from visiongraph.detection import DetectionNode, Detector, Query
-from visiongraph.media import MediaSource
-from visiongraph.models import Model
+from visionloop import ContextUpdate, DetectionResult, Graph, AgentResult, ToolResponse
+from visionloop.agent import AgentNode, Tool
+from visionloop.detection import DetectionNode, Detector, Query
+from visionloop.media import MediaSource
+from visionloop.models import Model
 
 
 class MotionDetector(Detector):
@@ -93,7 +93,7 @@ Swap the parts one at a time. Nothing else changes.
 **A real model.** `HostedModel` runs Qwen3.5 in this process; `OpenAIModel` calls OpenAI, or any OpenAI-compatible server (see [Models](models.md) for credentials):
 
 ```python
-from visiongraph.models import HostedModel, OpenAIModel
+from visionloop.models import HostedModel, OpenAIModel
 
 model = HostedModel()                    # Qwen/Qwen3.5-2B on cuda, mps or cpu
 model = OpenAIModel("gpt-4.1-mini")      # OPENAI_API_KEY from the environment, or api_key="..."
@@ -105,7 +105,7 @@ AgentNode(model, "You watch a camera. Call send_alert if a person is there.", to
 **A description of each chunk.** Add a `VisionNode` before the `AgentNode`, with the same model: the agent then reads what happened, not only what was detected.
 
 ```python
-from visiongraph.vision import VisionNode
+from visionloop.vision import VisionNode
 
 VisionNode(model, "You describe security camera footage briefly: what do the people do?")
 ```
@@ -117,7 +117,7 @@ Each node takes **one prompt**, its system prompt, as Pipecat's LLM step does (o
 **A real detector.**
 
 ```python
-from visiongraph.detection import LayaDetector, OpenAIDetector, YoloDetector
+from visionloop.detection import LayaDetector, OpenAIDetector, YoloDetector
 
 query = Query(criteria={"person": "a person", "nothing": "no person"}, targets=["person"], threshold=0.6)
 DetectionNode(query, LayaDetector())            # Laya, in this process

@@ -1,6 +1,6 @@
 """Memory with tools only: a JSON file of facts the model reads and writes itself.
 
-    pip install git+https://github.com/ggarber/visiongraph   # plus ffmpeg on PATH; no GPU, API key or vector store
+    pip install visionloop   # plus ffmpeg on PATH; no GPU, API key or vector store
     python examples/memory/facts.py
 
 No Memory class: three Tools over a JSON file (remember_fact, get_fact, list_facts), and the known
@@ -15,9 +15,9 @@ import tempfile
 
 from common import run_session, test_video
 
-from visiongraph import DetectionResult, VisionResult
-from visiongraph.agent import AgentNode, Tool
-from visiongraph.models import Model
+from visionloop import DetectionResult, VisionResult
+from visionloop.agent import AgentNode, Tool
+from visionloop.models import Model
 
 
 class FactStore:

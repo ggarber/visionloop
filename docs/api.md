@@ -2,26 +2,26 @@
 
 Generated from the docstrings.
 
-::: visiongraph.graph
+::: visionloop.graph
 
-::: visiongraph.data
+::: visionloop.data
 
-::: visiongraph.media
+::: visionloop.media
 
-::: visiongraph.detection
+::: visionloop.detection
 
-::: visiongraph.vision
+::: visionloop.vision
 
-::: visiongraph.models
+::: visionloop.models
 
-::: visiongraph.agent
+::: visionloop.agent
 
-::: visiongraph.memory
+::: visionloop.memory
 
-::: visiongraph.notify
+::: visionloop.notify
 
-::: visiongraph.transport
+::: visionloop.transport
 
-::: visiongraph.client
+::: visionloop.client
 
-::: visiongraph.utils
+::: visionloop.utils

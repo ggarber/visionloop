@@ -8,10 +8,10 @@ import subprocess
 import tempfile
 import unittest
 
-from visiongraph import DetectionResult, Error, Graph, MediaSegment, Node, VideoClip
-from visiongraph.detection import DetectionNode, Detector, Query
-from visiongraph.media import DecodeError, StreamSource
-from visiongraph.media.segmenter import time_windows
+from visionloop import DetectionResult, Error, Graph, MediaSegment, Node, VideoClip
+from visionloop.detection import DetectionNode, Detector, Query
+from visionloop.media import DecodeError, StreamSource
+from visionloop.media.segmenter import time_windows
 
 HAVE_FFMPEG = shutil.which("ffmpeg") is not None and shutil.which("ffprobe") is not None
 
@@ -144,9 +144,9 @@ class StreamSourceTest(unittest.TestCase):
                          [("DetectionNode", 3, True)])
 
     def test_results_point_at_the_decoded_segment(self):
-        from visiongraph import VisionResult
-        from visiongraph.models import Model
-        from visiongraph.vision import VisionNode
+        from visionloop import VisionResult
+        from visionloop.models import Model
+        from visionloop.vision import VisionNode
 
         class FakeModel(Model):
             def generate(self, messages, **kw):

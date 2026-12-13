@@ -1,7 +1,7 @@
 """One agent split across two machines. This side (e.g. a camera) records and detects objects,
 and sends only the detections: the video never leaves it. The server plans with them.
 
-    pip install git+https://github.com/ggarber/visiongraph
+    pip install visionloop
     python examples/distributed/client.py                            # the default camera
     python examples/distributed/client.py --source video.mp4 --url ws://SERVER:8765
 
@@ -14,10 +14,10 @@ import argparse
 
 from PIL import ImageChops, ImageStat
 
-from visiongraph import AgentResult, ContextUpdate, DetectionResult, End, Graph, ToolResponse
-from visiongraph.detection import DetectionNode, Detector
-from visiongraph.media import MediaSource
-from visiongraph.transport import TransportNode
+from visionloop import AgentResult, ContextUpdate, DetectionResult, End, Graph, ToolResponse
+from visionloop.detection import DetectionNode, Detector
+from visionloop.media import MediaSource
+from visionloop.transport import TransportNode
 
 
 class MotionDetector(Detector):

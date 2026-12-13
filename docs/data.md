@@ -1,6 +1,6 @@
 # Data
 
-Everything that travels through a graph is an **event**: a dataclass that inherits from `Event`, in `visiongraph.data` and re-exported from `visiongraph`.
+Everything that travels through a graph is an **event**: a dataclass that inherits from `Event`, in `visionloop.data` and re-exported from `visionloop`.
 
 ## Event
 
@@ -23,7 +23,7 @@ The graph only carries events: pushing or publishing anything else raises `TypeE
 
 ```python
 from dataclasses import dataclass
-from visiongraph import Event
+from visionloop import Event
 
 @dataclass(eq=False)
 class PersonCount(Event):

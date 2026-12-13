@@ -1,6 +1,6 @@
 # The default client
 
-`visiongraph.client` is a ready-made camera client. It records the default camera, keeps the last seconds in a ring buffer, detects objects with YOLO, and sends the video around each detection to a server:
+`visionloop.client` is a ready-made camera client. It records the default camera, keeps the last seconds in a ring buffer, detects objects with YOLO, and sends the video around each detection to a server:
 
 ```
 MediaSource ──► RingBuffer ──► DetectionNode ──► TransportNode ═══► server
@@ -20,12 +20,12 @@ While nothing is detected, nothing leaves the machine. With no objects, every ch
 ## From the command line
 
 ```bash
-pip install git+https://github.com/ggarber/visiongraph
-visiongraph-client ws://server:8765                          # the default camera, looking for people
-visiongraph-client ws://server:8765 --objects person,dog --chunk 2 --buffer 6
-visiongraph-client ws://server:8765 --source video.mp4       # a file instead, read in real time (--fast: as fast as possible)
-visiongraph-client ws://server:8765 --objects ''             # no detection: send every chunk
-python -m visiongraph.client ws://server:8765                # the same
+pip install visionloop
+visionloop-client ws://server:8765                          # the default camera, looking for people
+visionloop-client ws://server:8765 --objects person,dog --chunk 2 --buffer 6
+visionloop-client ws://server:8765 --source video.mp4       # a file instead, read in real time (--fast: as fast as possible)
+visionloop-client ws://server:8765 --objects ''             # no detection: send every chunk
+python -m visionloop.client ws://server:8765                # the same
 ```
 
 Ctrl-C (or `--duration S`, or the end of a `--source` file) stops it. It then sends the last chunk and the end of the stream (`End`), waits up to `--timeout` seconds for the server's answer, closes its graph (which disconnects and removes the camera's chunks), and exits:
@@ -56,7 +56,7 @@ server   context  <detection start="00:00" end="00:04" mode="batch">person (p=0.
 ## As a class
 
 ```python
-from visiongraph.client import Client
+from visionloop.client import Client
 
 client = Client("ws://server:8765", objects=["person"])
 response = client.run()                 # until Ctrl-C; returns the server's AgentResult (or None)

@@ -2,8 +2,8 @@
 
 import unittest
 
-from visiongraph import MediaSegment
-from visiongraph.agent import Context
+from visionloop import MediaSegment
+from visionloop.agent import Context
 
 
 def seg(i, length=10.0):

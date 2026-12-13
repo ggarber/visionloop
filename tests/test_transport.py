@@ -8,7 +8,7 @@ import unittest
 
 from PIL import Image
 
-from visiongraph import (
+from visionloop import (
     AgentResult,
     Begin,
     ContextUpdate,
@@ -21,9 +21,9 @@ from visiongraph import (
     VideoClip,
     VisionResult,
 )
-from visiongraph.agent import AgentNode
-from visiongraph.agent.node import EVENTS
-from visiongraph.transport import TransportNode, codec, memory_pair
+from visionloop.agent import AgentNode
+from visionloop.agent.node import EVENTS
+from visionloop.transport import TransportNode, codec, memory_pair
 
 try:
     import websockets  # noqa: F401
@@ -167,7 +167,7 @@ class TransportTest(unittest.TestCase):
 
 class TraceTest(unittest.TestCase):
     def test_trace_logs_events_and_handlers(self):
-        with self.assertLogs("visiongraph.trace", level="INFO") as logs:
+        with self.assertLogs("visionloop.trace", level="INFO") as logs:
             g = Graph([Detector()], name="g", trace=True)
             g.push(seg(5))
             g.close(5)

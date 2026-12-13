@@ -1,15 +1,15 @@
 """The default client, also sending its YOLO detections (with every box) to the server, which counts
 the people in each chunk. The video goes too: the 8 s before someone appears, then live.
 
-    pip install git+https://github.com/ggarber/visiongraph
+    pip install visionloop
     python examples/occupancy/client.py                             # the default camera
     python examples/occupancy/client.py --source video.mp4 --url ws://SERVER:8765
 """
 
 import argparse
 
-from visiongraph import DetectionResult
-from visiongraph.client import Client
+from visionloop import DetectionResult
+from visionloop.client import Client
 
 
 def main():

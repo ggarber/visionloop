@@ -1,6 +1,6 @@
 """ChromaMemory: a Memory in Chroma (https://www.trychroma.com), running in this process.
 
-pip install git+https://github.com/ggarber/visiongraph. In memory when `path` is None, persistent in that folder
+pip install visionloop. In memory when `path` is None, persistent in that folder
 otherwise. Texts are embedded with Chroma's default model (all-MiniLM-L6-v2, ONNX on the CPU,
 downloaded once into ~/.cache/chroma): no server and no API key.
 """
@@ -31,7 +31,7 @@ class ChromaMemory(Memory):
     embedding model; otherwise the first add or search does. A graph with an AgentNode that has
     this memory prepares it when it is built."""
 
-    def __init__(self, path=None, collection="visiongraph", embedding_function=None):
+    def __init__(self, path=None, collection="visionloop", embedding_function=None):
         try:
             import chromadb  # noqa: F401
         except ImportError as e:
@@ -84,7 +84,7 @@ class ChromaMemory(Memory):
             if self._ready:
                 return
             self._open()
-            self.embedding_function(["visiongraph"])
+            self.embedding_function(["visionloop"])
             self._ready = True
 
     def __len__(self):

@@ -24,7 +24,7 @@ def _segment_name(seg):
 
 
 class VisionNode(Node):
-    """DetectionResult -> VisionResult: a Model (visiongraph.models) describes the clip, through
+    """DetectionResult -> VisionResult: a Model (visionloop.models) describes the clip, through
     `model.describe`. With `only_detected` (the default) it only runs when the detector found
     something. The VisionResult's `segment` is the DetectionResult's (the same object).
 
@@ -36,7 +36,7 @@ class VisionNode(Node):
 
     Skipping: with `skip_if_busy` (the default), a detected segment that arrives while the previous
     description is still in progress is skipped, with a warning naming both segments: it keeps its
-    detection, but gets no description. `throttle` (a visiongraph.utils.Throttle, e.g.
+    detection, but gets no description. `throttle` (a visionloop.utils.Throttle, e.g.
     MinInterval(5)) replaces that rule; skip_if_busy=False and no throttle describes every detected
     segment (still in the background; with a HostedModel they take turns on the GPU).
 

@@ -6176,7 +6176,7 @@ wheels = [
 ]
 
 [[package]]
-name = "visiongraph-agents"
+name = "visionloop"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

@@ -1,15 +1,15 @@
 """Memory: the AgentNode with a fake Memory (recall in the prompt, the tools, remember_session), and a
-real ChromaMemory round trip when chromadb is installed (pip install git+https://github.com/ggarber/visiongraph; it
+real ChromaMemory round trip when chromadb is installed (pip install visionloop; it
 downloads Chroma's embedding model once)."""
 
 import shutil
 import tempfile
 import unittest
 
-from visiongraph import AgentResult, DetectionResult, Graph, MediaSegment
-from visiongraph.agent import AgentNode, Tool
-from visiongraph.agent.node import EVENTS
-from visiongraph.memory import Memory, MemoryItem
+from visionloop import AgentResult, DetectionResult, Graph, MediaSegment
+from visionloop.agent import AgentNode, Tool
+from visionloop.agent.node import EVENTS
+from visionloop.memory import Memory, MemoryItem
 
 try:
     import chromadb  # noqa: F401
@@ -130,7 +130,7 @@ class AgentMemoryTest(unittest.TestCase):
                 raise RuntimeError("store down")
 
         model = ScriptedModel([("ok", [])])
-        with self.assertLogs("visiongraph.agent.node", level="ERROR"):
+        with self.assertLogs("visionloop.agent.node", level="ERROR"):
             result = run(AgentNode(model, "system", events=EVENTS, memory=Broken(), memory_tools=False))
         self.assertEqual(result.text, "ok")
         self.assertNotIn("<memories>", model.prompts[0][1]["content"])
@@ -145,7 +145,7 @@ class ChromaMemoryTest(unittest.TestCase):
         shutil.rmtree(self.dir, ignore_errors=True)
 
     def test_add_search_and_persistence(self):
-        from visiongraph.memory import ChromaMemory
+        from visionloop.memory import ChromaMemory
 
         memory = ChromaMemory(self.dir, collection="test-agent")
         self.assertEqual(memory.search("anything"), [])            # empty: no error
@@ -166,7 +166,7 @@ class ChromaMemoryTest(unittest.TestCase):
         self.assertEqual(len(again), 0)
 
     def test_in_memory_and_with_the_agent(self):
-        from visiongraph.memory import ChromaMemory
+        from visionloop.memory import ChromaMemory
 
         memory = ChromaMemory(collection="test-ephemeral")
         memory.clear()

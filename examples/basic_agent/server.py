@@ -1,4 +1,4 @@
-"""The basic agent: the four parts of a VisionGraph agent, in their simplest form.
+"""The basic agent: the four parts of a VisionLoop agent, in their simplest form.
 
     transport (input) -> DetectionNode -> AgentNode -> VisionNode
 
@@ -7,7 +7,7 @@
 - Vision: a model describes the segments where something was found.
 - Agent (the LLM): keeps the timeline and, when the client stops, answers with a summary.
 
-    pip install git+https://github.com/ggarber/visiongraph
+    pip install visionloop
     python examples/basic_agent/server.py                         # listens on ws://0.0.0.0:8765
     python examples/basic_agent/client.py --source video.mp4      # in another terminal
 
@@ -19,12 +19,12 @@ One model instance serves both the VisionNode and the AgentNode.
 import argparse
 import logging
 
-from visiongraph import AgentResult, ContextUpdate, Graph
-from visiongraph.agent import AgentNode
-from visiongraph.detection import DetectionNode, Query
-from visiongraph.models import HostedModel, OpenAIModel
-from visiongraph.transport import TransportNode
-from visiongraph.vision import VisionNode
+from visionloop import AgentResult, ContextUpdate, Graph
+from visionloop.agent import AgentNode
+from visionloop.detection import DetectionNode, Query
+from visionloop.models import HostedModel, OpenAIModel
+from visionloop.transport import TransportNode
+from visionloop.vision import VisionNode
 
 
 def main():
@@ -43,13 +43,13 @@ def main():
 
     # The detector, asked the same question for every segment.
     if args.detector == "laya":
-        from visiongraph.detection import LayaDetector
+        from visionloop.detection import LayaDetector
         detector = LayaDetector()
     elif args.detector == "openai":
-        from visiongraph.detection import OpenAIDetector
+        from visionloop.detection import OpenAIDetector
         detector = OpenAIDetector()
     else:
-        from visiongraph.detection import YoloDetector
+        from visionloop.detection import YoloDetector
         detector = YoloDetector()
     query = Query(criteria={**{o: o for o in objects}, "nothing": "none of them"}, targets=objects, threshold=0.5)
 

@@ -1,4 +1,4 @@
-# visiongraph tasks. Tools come from the dependency groups in pyproject.toml (dev, docs).
+# visionloop tasks. Tools come from the dependency groups in pyproject.toml (dev, docs).
 .PHONY: check lint fix test examples docs docs-serve build clean
 
 check: lint test examples docs build   ## everything CI runs

@@ -62,7 +62,7 @@ def encode(obj):
         obj = convert(obj)
     name = _NAMES.get(type(obj))
     if name is None:
-        raise TypeError("no codec for %s: register it with visiongraph.transport.register" % type(obj).__name__)
+        raise TypeError("no codec for %s: register it with visionloop.transport.register" % type(obj).__name__)
     return {"type": name, "data": _CODECS[name][1](obj)}
 
 
@@ -78,7 +78,7 @@ class DecodeContext:
     """Where a receiving node writes the media it gets (segment files)."""
 
     def __init__(self, workdir=None):
-        self.dir = tempfile.mkdtemp(prefix="visiongraph-recv-", dir=workdir)
+        self.dir = tempfile.mkdtemp(prefix="visionloop-recv-", dir=workdir)
         self._n = 0
 
     def write(self, data, suffix=".mp4"):

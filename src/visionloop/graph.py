@@ -61,10 +61,10 @@ on_close callbacks and every node's `close()`, in reverse node order, so nothing
 created is left on disk. `cancel()` drops what's queued and releases too. Only the graph
 publishes Begin and End: pushing or publishing them raises TypeError.
 
-Tracing: with the TRACE environment variable set (1, true or yes; VISIONGRAPH_TRACE works too), or
+Tracing: with the TRACE environment variable set (1, true or yes; VISIONLOOP_TRACE works too), or
 Graph(trace=True), every item published or pushed is logged with who produced it, and every node
 that handles it is logged with how long it took (for a coroutine, until it finished; in both
-cases including the items it published). Logger "visiongraph.trace", level INFO.
+cases including the items it published). Logger "visionloop.trace", level INFO.
 """
 
 import asyncio
@@ -78,12 +78,12 @@ import time
 from .data import Begin, End, Error, Event, MediaSegment
 
 log = logging.getLogger(__name__)
-trace_log = logging.getLogger("visiongraph.trace")
+trace_log = logging.getLogger("visionloop.trace")
 
 
 def trace_enabled():
-    """TRACE (or VISIONGRAPH_TRACE) is set to 1, true or yes."""
-    value = os.environ.get("TRACE") or os.environ.get("VISIONGRAPH_TRACE") or ""
+    """TRACE (or VISIONLOOP_TRACE) is set to 1, true or yes."""
+    value = os.environ.get("TRACE") or os.environ.get("VISIONLOOP_TRACE") or ""
     return value.strip().lower() in ("1", "true", "yes", "on")
 
 
@@ -126,7 +126,7 @@ class _Mark:
         self.event = threading.Event()
 
 # The handler call running right now on a graph's loop (a _Frame), so publish() knows where it is.
-_current = contextvars.ContextVar("visiongraph_handler", default=None)
+_current = contextvars.ContextVar("visionloop_handler", default=None)
 
 
 class _Frame:
@@ -179,7 +179,7 @@ class _FromTask:
 
 
 # Set inside a tracked task: the graph whose End waits for it.
-_tracked = contextvars.ContextVar("visiongraph_tracked", default=None)
+_tracked = contextvars.ContextVar("visionloop_tracked", default=None)
 
 
 class _Queued:
@@ -323,7 +323,7 @@ class Graph:
     def _check(data, source):
         if not isinstance(data, Event):
             raise TypeError("%s isn't an Event: graphs only carry Events (make it a dataclass that inherits "
-                            "from visiongraph.Event)" % type(data).__name__)
+                            "from visionloop.Event)" % type(data).__name__)
         if isinstance(data, (Begin, End)):
             raise TypeError("%s is published by the Graph only: use graph.end() to end the stream"
                             % type(data).__name__)

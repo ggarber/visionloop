@@ -4,12 +4,12 @@ the client. This is the default Client with no objects to look for.
     python examples/print_detections/client.py                       # the default camera
     python examples/print_detections/client.py --source video.mp4    # a file, in real time
 
-Same as: visiongraph-client ws://127.0.0.1:8765 --objects ''
+Same as: visionloop-client ws://127.0.0.1:8765 --objects ''
 """
 
 import argparse
 
-from visiongraph.client import Client
+from visionloop.client import Client
 
 
 def main():

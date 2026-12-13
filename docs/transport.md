@@ -14,7 +14,7 @@ StreamSource ► DetectionNode ► Transport ═══ Transport ► AgentNode (
 The same node is used on both ends. `server=True` only means it listens for the peer instead of connecting to it:
 
 ```python
-from visiongraph.transport import TransportNode
+from visionloop.transport import TransportNode
 
 # client: send detections and the end of the stream
 link = TransportNode("ws://server:8765", send=[DetectionResult, End])
@@ -48,7 +48,7 @@ graph.close()                                 # End: the AgentNode answers, the 
 
 ## Media travels too
 
-Every built-in data type has a codec (`visiongraph/transport/codec.py`):
+Every built-in data type has a codec (`visionloop/transport/codec.py`):
 
 | type | sent as |
 |---|---|
@@ -65,7 +65,7 @@ So the split can happen anywhere in the graph:
 Your own data types travel once registered:
 
 ```python
-from visiongraph.transport import register, send_as
+from visionloop.transport import register, send_as
 
 register(MyEvent)                                   # a dataclass with JSON-friendly fields
 register(MyFrame, encode=lambda f: {...}, decode=lambda data, ctx: MyFrame(...))
@@ -74,7 +74,7 @@ send_as(MyWrapper, lambda w: w.segment)              # sent as another registere
 
 `ReleasedSegment` (from a [RingBuffer](stream.md#ringbuffer)) is sent that way: the peer receives its `MediaSegment`.
 
-The wire name of a type is its class name, so both sides must run the same version of the library: a segment travels as `MediaSegment` (it was `InputVideoSegment` before VisionGraph renamed it), and the end of the stream as `End`.
+The wire name of a type is its class name, so both sides must run the same version of the library: a segment travels as `MediaSegment` (it was `InputVideoSegment` before VisionLoop renamed it), and the end of the stream as `End`.
 
 ## Transports
 

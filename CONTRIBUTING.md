@@ -3,7 +3,7 @@
 You need Python 3.10+, [uv](https://docs.astral.sh/uv/) and ffmpeg (`brew install uv ffmpeg`, or your package manager).
 
 ```bash
-git clone https://github.com/ggarber/visiongraph && cd visiongraph
+git clone https://github.com/ggarber/visionloop && cd visionloop
 uv sync              # .venv with the package (editable) and its dependencies
 make check           # lint, tests, examples, docs, package: what CI runs
 ```
@@ -29,7 +29,7 @@ make check           # lint, tests, examples, docs, package: what CI runs
 2. Merge that, then tag the commit on `main` and push the tag: `git tag v0.2.0 && git push origin v0.2.0`.
 3. The [Release workflow](.github/workflows/release.yml) checks that the tag matches the version, runs CI, builds and checks the package, publishes it to PyPI and creates the GitHub release.
 
-Publishing uses PyPI's [trusted publishing](https://docs.pypi.org/trusted-publishers/): no token is stored. It needs, once, a publisher on PyPI for project `visiongraph-agents` (owner `ggarber`, repository `visiongraph`, workflow `release.yml`, environment `pypi`) and a `pypi` environment in the repository's settings.
+Publishing uses PyPI's [trusted publishing](https://docs.pypi.org/trusted-publishers/): no token is stored. It needs, once, a publisher on PyPI for project `visionloop` (owner `ggarber`, repository `visionloop`, workflow `release.yml`, environment `pypi`) and a `pypi` environment in the repository's settings.
 
 ## Docs
 

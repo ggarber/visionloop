@@ -4,12 +4,12 @@ server detects motion itself and its planner changes its own tools.
     python examples/dynamic_tools/client.py                         # the default camera
     python examples/dynamic_tools/client.py --source video.mp4 --fast
 
-Same as: visiongraph-client ws://127.0.0.1:8765 --objects ''
+Same as: visionloop-client ws://127.0.0.1:8765 --objects ''
 """
 
 import argparse
 
-from visiongraph.client import Client
+from visionloop.client import Client
 
 
 def main():

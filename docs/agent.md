@@ -3,8 +3,8 @@
 The `AgentNode` is the planner. It keeps the [context](#context) of the stream, one tagged line per kind of observation and window, and when the stream ends it asks its [model](models.md) what to do, calling [tools](#tools). With a [memory](memory.md) it also remembers across sessions.
 
 ```python
-from visiongraph.agent import AgentNode, Tool
-from visiongraph.models import HostedModel
+from visionloop.agent import AgentNode, Tool
+from visionloop.models import HostedModel
 
 alert = Tool("send_alert", "Notify the owner.", {"type": "object", "properties": {"message": {"type": "string"}}},
              lambda args: {"sent": True})
@@ -32,7 +32,7 @@ AgentNode(HostedModel(), "You watch a camera. Call send_alert if a person is the
 - `memory`, `recall_k`, `memory_tools`, `remember_session`: what it keeps across sessions, see [Memory](memory.md).
 
 !!! note "Advanced: the user message's template"
-    The user message is `prompt_template` filled with `{context}` (the context's tagged lines) and `{memories}` (the `<memories>` block, or nothing; without the placeholder it goes after the timeline). The default is `PROMPT_TEMPLATE` in `visiongraph.agent.node`. Change it only to describe the timeline differently, e.g. `prompt_template="Log:\n{context}"`; instructions belong in the system prompt.
+    The user message is `prompt_template` filled with `{context}` (the context's tagged lines) and `{memories}` (the `<memories>` block, or nothing; without the placeholder it goes after the timeline). The default is `PROMPT_TEMPLATE` in `visionloop.agent.node`. Change it only to describe the timeline differently, e.g. `prompt_template="Log:\n{context}"`; instructions belong in the system prompt.
 
 ## Context
 
@@ -87,7 +87,7 @@ for e in node.context.history():
 A tool is a function the model can call with JSON arguments.
 
 ```python
-from visiongraph.agent import Tool
+from visionloop.agent import Tool
 
 alert = Tool(
     name="send_alert",

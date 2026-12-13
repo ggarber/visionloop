@@ -5,7 +5,7 @@
 A `Graph` holds a list of `Node`s. A node **subscribes** to event types and **publishes** events ([`Event`s](data.md#event), which record their `source`). It doesn't know who consumes what it publishes, so nodes can be added, removed or swapped without touching the others. A node never receives the events it published itself.
 
 ```python
-from visiongraph import Graph, Node, DetectionResult
+from visionloop import Graph, Node, DetectionResult
 
 class LogDetections(Node):
     def setup(self):                      # called when the node is added to a graph
@@ -78,7 +78,7 @@ To skip work while earlier work is still running (or to run it at most every N s
 | `AgentNode` | its model, and its memory (`ChromaMemory` opens the store and loads its embedding model) |
 
 - **Constructors load nothing.** `HostedModel()`, `LayaDetector()`, `YoloDetector()` and `ChromaMemory()` only store their settings. `prepare()` (on `Model`, `Detector` and `Memory`, a no-op by default) loads them, once: it is idempotent and thread-safe, so one model shared by the `VisionNode` and the `AgentNode` is loaded once, and a second graph with the same model costs nothing.
-- **The first `Graph(...)` can take a while:** the first time, minutes to download (Qwen3.5-2B is about 4 GB, into the Hugging Face cache); later, seconds to load (a few on a GPU, more on a CPU). It logs each node that took time (logger `visiongraph.graph`, INFO: `[name] prepared VisionNode in 6.2 s`), and the models log what they load. A model that can't be loaded raises from `Graph(...)`.
+- **The first `Graph(...)` can take a while:** the first time, minutes to download (Qwen3.5-2B is about 4 GB, into the Hugging Face cache); later, seconds to load (a few on a GPU, more on a CPU). It logs each node that took time (logger `visionloop.graph`, INFO: `[name] prepared VisionNode in 6.2 s`), and the models log what they load. A model that can't be loaded raises from `Graph(...)`.
 - **`Graph(nodes, prepare=False)`** skips it: every model loads on its first use instead (lazily, also once and thread-safely). Handy for tests, or a server that must start answering before the models are ready. `graph.prepare()` does it later.
 - A model used without a graph also loads on its first call, or when you call `model.prepare()`.
 - Your own node prepares in `prepare()`; your own model, detector or memory loads in its `prepare()` and on first use.

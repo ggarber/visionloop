@@ -9,12 +9,12 @@ from unittest import mock
 
 from PIL import Image
 
-from visiongraph import DetectionResult, Graph, MediaSegment, VideoClip
-from visiongraph.agent import AgentNode
-from visiongraph.detection import DetectionNode, Detector, LayaDetector, Query, YoloDetector
-from visiongraph.memory import Memory
-from visiongraph.models import HostedModel, Model
-from visiongraph.vision import VisionNode
+from visionloop import DetectionResult, Graph, MediaSegment, VideoClip
+from visionloop.agent import AgentNode
+from visionloop.detection import DetectionNode, Detector, LayaDetector, Query, YoloDetector
+from visionloop.memory import Memory
+from visionloop.models import HostedModel, Model
+from visionloop.vision import VisionNode
 
 
 class CountingModel(Model):
@@ -154,7 +154,7 @@ class ConstructorsLoadNothingTest(unittest.TestCase):
         self.assertIs(detector.agent, laya.Agent.return_value)
 
     def test_yolo_detector_downloads_nothing_until_prepared(self):
-        with mock.patch("visiongraph.detection.yolo._fetch") as fetch:
+        with mock.patch("visionloop.detection.yolo._fetch") as fetch:
             detector = YoloDetector()
             node = DetectionNode("person", detector)
             fetch.assert_not_called()
@@ -164,7 +164,7 @@ class ConstructorsLoadNothingTest(unittest.TestCase):
                 g.close(5)
 
     def test_detection_node_builds_its_default_detector_without_loading(self):
-        with mock.patch("visiongraph.detection.yolo._fetch") as fetch:
+        with mock.patch("visionloop.detection.yolo._fetch") as fetch:
             node = DetectionNode("person")
         fetch.assert_not_called()
         self.assertIsInstance(node.detector, YoloDetector)
@@ -174,7 +174,7 @@ class ConstructorsLoadNothingTest(unittest.TestCase):
             import chromadb  # noqa: F401
         except ImportError:
             self.skipTest("chromadb isn't installed")
-        from visiongraph.memory import ChromaMemory
+        from visionloop.memory import ChromaMemory
 
         with mock.patch("chromadb.EphemeralClient") as client:
             memory = ChromaMemory(collection="test-lazy")
@@ -184,7 +184,7 @@ class ConstructorsLoadNothingTest(unittest.TestCase):
             memory.prepare()
             memory.prepare()
         client.assert_called_once_with()
-        embed.assert_called_once_with(["visiongraph"])     # the embedding model is loaded once
+        embed.assert_called_once_with(["visionloop"])     # the embedding model is loaded once
 
 
 if __name__ == "__main__":

@@ -35,7 +35,7 @@ A `MediaSegment` has an `index`, a `mode` (`BATCH` for recorded media, `REALTIME
 
 The `DetectionNode` decodes each segment this way and publishes the `VideoClip` before its `DetectionResult`, so nodes that want frames can subscribe to `VideoClip` or read `detection.clip`.
 
-Helpers in `visiongraph.media`: `extract(path, ...)` to decode a file, `pick(clip, n)` for `n` evenly spaced frames, `contact_sheet(frames, cell)` to tile frames into one image, `duration(path)`.
+Helpers in `visionloop.media`: `extract(path, ...)` to decode a file, `pick(clip, n)` for `n` evenly spaced frames, `contact_sheet(frames, cell)` to tile frames into one image, `duration(path)`.
 
 ## RingBuffer
 

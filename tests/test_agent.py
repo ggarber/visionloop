@@ -3,11 +3,11 @@
 import threading
 import unittest
 
-from visiongraph import AgentResult, DetectionResult, Graph, MediaSegment, ToolResponse, VisionResult
-from visiongraph.agent import AgentNode, Tool, Toolset
-from visiongraph.agent.node import DETECTION_PROMPT_TEMPLATE, EVENTS, PROMPT_TEMPLATE
-from visiongraph.data import ContextUpdate
-from visiongraph.models import parse_tool_calls
+from visionloop import AgentResult, DetectionResult, Graph, MediaSegment, ToolResponse, VisionResult
+from visionloop.agent import AgentNode, Tool, Toolset
+from visionloop.agent.node import DETECTION_PROMPT_TEMPLATE, EVENTS, PROMPT_TEMPLATE
+from visionloop.data import ContextUpdate
+from visionloop.models import parse_tool_calls
 
 
 def detection(seg, detected=True):
@@ -256,7 +256,7 @@ class RunOnTest(unittest.TestCase):
               "</function>\n</tool_call>")
 
     def test_tool_calls_after_the_turn_are_ignored(self):
-        from visiongraph.models import parse_tool_calls
+        from visionloop.models import parse_tool_calls
 
         content, calls = parse_tool_calls(self.RUN_ON)
         self.assertEqual([c["name"] for c in calls], ["list_sessions", "get_session"])
@@ -264,13 +264,13 @@ class RunOnTest(unittest.TestCase):
 
     def test_also_without_special_tokens(self):
         # decoded with skip_special_tokens: the invented turns start with "user" / "assistant" lines
-        from visiongraph.models import parse_tool_calls
+        from visionloop.models import parse_tool_calls
 
         text = self.RUN_ON.replace("<|im_end|>", "").replace("<|im_start|>", "")
         self.assertEqual([c["name"] for c in parse_tool_calls(text)[1]], ["list_sessions", "get_session"])
 
     def test_own_turn_keeps_a_normal_answer(self):
-        from visiongraph.models import own_turn
+        from visionloop.models import own_turn
 
         self.assertEqual(own_turn("Nothing to do: no shoes were left out."), "Nothing to do: no shoes were left out.")
         self.assertEqual(own_turn("Done.<|im_end|>\n<|im_start|>user\nmore"), "Done.")

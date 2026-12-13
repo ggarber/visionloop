@@ -3,8 +3,8 @@
 The `VisionNode` describes what happens in a clip, with a [model](models.md). By default it only runs on segments where the detector found something.
 
 ```python
-from visiongraph.models import HostedModel
-from visiongraph.vision import VisionNode
+from visionloop.models import HostedModel
+from visionloop.vision import VisionNode
 
 model = HostedModel()          # or OpenAIModel(...), or any Model; the AgentNode can share it
 VisionNode(model, "You describe security camera footage precisely and briefly. "
@@ -43,10 +43,10 @@ The model must be thread-safe: `describe` runs on a worker thread while the `Age
 
 ## Skipping while busy
 
-With `skip_if_busy=True` (the default), a detected segment that arrives while the previous description is still in progress is **skipped**: it gets no `<perception>` line in the agent's timeline (only its `<detection>` line, if the AgentNode takes `DetectionResult`). The node logs a warning (logger `visiongraph.vision.node`) and counts it in `node.skipped`:
+With `skip_if_busy=True` (the default), a detected segment that arrives while the previous description is still in progress is **skipped**: it gets no `<perception>` line in the agent's timeline (only its `<detection>` line, if the AgentNode takes `DetectionResult`). The node logs a warning (logger `visionloop.vision.node`) and counts it in `node.skipped`:
 
 ```
-WARNING:visiongraph.vision.node:VisionNode skipped segment #2 (00:08-00:12): still describing segment #1 (00:04-00:08)
+WARNING:visionloop.vision.node:VisionNode skipped segment #2 (00:08-00:12): still describing segment #1 (00:04-00:08)
 ```
 
 That keeps a live stream from piling up descriptions the model can't keep up with: the next one starts with the newest detected segment once the model is free.
@@ -55,4 +55,4 @@ That keeps a live stream from piling up descriptions the model can't keep up wit
 - **Another rule:** `throttle=` takes any [throttle](utils.md) and replaces `skip_if_busy`: `throttle=MinInterval(10)` describes at most one segment every 10 s, or write your own `Throttle` (e.g. skip only live segments). The warning then names the throttle: `VisionNode skipped segment #5 (00:20-00:24): throttled by MinInterval(10s) (last described: segment #3 (00:12-00:16))`.
 
 !!! note "Advanced: the user message's templates"
-    The text after the frames is `prompt_template` filled with `{segment}` and `{detection_summary}`; `{segment}` is `segment_template` filled with the segment's `{start}`, `{end}` and `{mode_hint}` (from `mode_hints`, `{mode: text}`). The defaults are `PROMPT_TEMPLATE`, `SEGMENT_TEMPLATE` and `MODE_HINTS` in `visiongraph.vision.node`. Change them only to reword that context (e.g. in another language); instructions belong in the system prompt.
+    The text after the frames is `prompt_template` filled with `{segment}` and `{detection_summary}`; `{segment}` is `segment_template` filled with the segment's `{start}`, `{end}` and `{mode_hint}` (from `mode_hints`, `{mode: text}`). The defaults are `PROMPT_TEMPLATE`, `SEGMENT_TEMPLATE` and `MODE_HINTS` in `visionloop.vision.node`. Change them only to reword that context (e.g. in another language); instructions belong in the system prompt.

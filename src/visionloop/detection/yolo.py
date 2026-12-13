@@ -1,7 +1,7 @@
 """YOLO object detection with OpenCV's DNN module: no PyTorch, runs on a CPU or a Raspberry Pi.
 
-pip install git+https://github.com/ggarber/visiongraph. The default model, YOLOv4-tiny trained on the 80 COCO classes
-(person, car, dog, ...), is downloaded once into ~/.cache/visiongraph/yolo (VISIONGRAPH_CACHE
+pip install visionloop. The default model, YOLOv4-tiny trained on the 80 COCO classes
+(person, car, dog, ...), is downloaded once into ~/.cache/visionloop/yolo (VISIONLOOP_CACHE
 changes the folder). Any Darknet YOLO model works: pass its cfg, weights and class names.
 """
 
@@ -23,7 +23,7 @@ YOLOV4_TINY = {
 
 
 def cache_dir():
-    root = os.environ.get("VISIONGRAPH_CACHE") or os.path.join(os.path.expanduser("~"), ".cache", "visiongraph")
+    root = os.environ.get("VISIONLOOP_CACHE") or os.path.join(os.path.expanduser("~"), ".cache", "visionloop")
     return os.path.join(root, "yolo")
 
 

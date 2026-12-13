@@ -4,7 +4,7 @@ import asyncio
 import threading
 import unittest
 
-from visiongraph import Begin, DetectionResult, End, Error, Graph, MediaSegment, Node, VisionResult
+from visionloop import Begin, DetectionResult, End, Error, Graph, MediaSegment, Node, VisionResult
 
 
 class Fake(Node):
@@ -293,7 +293,7 @@ class LifecycleTest(unittest.TestCase):
         g = Graph([self.Recorder("a", log), Broken()])
         released = []
         g.on_close(lambda: released.append(True))
-        with self.assertLogs("visiongraph.graph", level="ERROR"):
+        with self.assertLogs("visionloop.graph", level="ERROR"):
             g.close(5)
         self.assertIn(("a", "close"), log)
         self.assertEqual(released, [True])

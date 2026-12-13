@@ -12,7 +12,7 @@ hide:
 
 [Get started](getting-started.md){ .md-button .md-button--primary }
 [Examples](examples.md){ .md-button }
-[GitHub](https://github.com/ggarber/visiongraph/tree/main){ .md-button }
+[GitHub](https://github.com/ggarber/visionloop/tree/main){ .md-button }
 
 </div>
 
@@ -55,7 +55,7 @@ graph = Graph([
 
     ---
 
-    `visiongraph-client ws://server:8765` records the camera and sends the seconds around each detection.
+    `visionloop-client ws://server:8765` records the camera and sends the seconds around each detection.
 
 -   :material-puzzle-outline:{ .lg } **Small and hackable**
 
@@ -69,7 +69,7 @@ graph = Graph([
 
 <figure class="vg-flow" markdown="0">
 <svg viewBox="0 0 1000 330" role="img" aria-labelledby="vg-flow-title vg-flow-desc" xmlns="http://www.w3.org/2000/svg">
-  <title id="vg-flow-title">How a VisionGraph agent fits together</title>
+  <title id="vg-flow-title">How a VisionLoop agent fits together</title>
   <desc id="vg-flow-desc">A MediaSource cuts a camera or a file into 4 second segments, a DetectionNode checks every segment with a detector, a VisionNode describes only the segments where something was found with a vision model, and an AgentNode puts the detections and descriptions on its timeline and acts with tools, using an LLM.</desc>
   <defs>
     <marker id="vg-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -131,12 +131,12 @@ graph = Graph([
 </svg>
 </figure>
 
-VisionGraph only moves events between nodes. It knows nothing about HTTP, sessions or where the media comes from: your app builds a graph, feeds it media, and subscribes to the data it cares about.
+VisionLoop only moves events between nodes. It knows nothing about HTTP, sessions or where the media comes from: your app builds a graph, feeds it media, and subscribes to the data it cares about.
 
 ## Install
 
 ```bash
-pip install git+https://github.com/ggarber/visiongraph
+pip install visionloop
 ```
 
 One install for everything: the graph, media input (camera, streams, ring buffer), the transport, the detectors (Laya, YOLO, OpenAI), the models (Qwen3.5 in-process, OpenAI), memory (Chroma) and notifications. It brings PyTorch, so it's a few GB; the models are only downloaded when first used.
@@ -154,7 +154,7 @@ Python 3.10+, with `ffmpeg` and `ffprobe` on `PATH`. Start with [Getting started
 | [Camera](camera.md) | `MediaSource`: a camera or a file, in chunks |
 | [Stream](stream.md) | `StreamSource`, `MediaSegment.decode()`, `RingBuffer` |
 | [Transport](transport.md) | `TransportNode`: one agent split across two machines (e.g. camera and server) over WebSocket |
-| [Default client](client.md) | `visiongraph-client`: camera ► ring buffer ► YOLO ► server, as a class or from the command line |
+| [Default client](client.md) | `visionloop-client`: camera ► ring buffer ► YOLO ► server, as a class or from the command line |
 | **Nodes** | |
 | [Detection](detection.md) | `DetectionNode`; `LayaDetector`, `YoloDetector`, `OpenAIDetector`, writing your own |
 | [VisionNode](vision.md) | `VisionNode(model, ...)` and its prompts |
