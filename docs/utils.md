@@ -1,6 +1,6 @@
 # Utilities
 
-`visiongraph.utils` holds small helpers any node can use.
+`visionloop.utils` holds small helpers any node can use.
 
 ## Throttles
 
@@ -23,7 +23,7 @@ They are thread-safe, and count their refusals in `skipped`.
 | `Throttle()` | always: the base class. Subclass it for a rule of your own |
 
 ```python
-from visiongraph.utils import SkipIfBusy
+from visionloop.utils import SkipIfBusy
 
 throttle = SkipIfBusy()
 
@@ -43,7 +43,7 @@ async def work(self, d):
 `MinInterval` reads naturally for work that runs inline: the `adaptive_vision` example plans on a detection at most every 10 s.
 
 ```python
-from visiongraph.utils import MinInterval
+from visionloop.utils import MinInterval
 
 self.throttle = MinInterval(10)
 

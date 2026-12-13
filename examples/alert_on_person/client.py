@@ -1,16 +1,16 @@
 """The default client: records the camera in 4 s chunks, detects people with YOLO, and sends the
 8 s before a person appears, then the live video, to the server.
 
-    pip install git+https://github.com/ggarber/visiongraph
+    pip install visionloop
     python examples/alert_on_person/client.py                        # the default camera
     python examples/alert_on_person/client.py --source video.mp4
 
-Same as: visiongraph-client ws://127.0.0.1:8765 --objects person
+Same as: visionloop-client ws://127.0.0.1:8765 --objects person
 """
 
 import argparse
 
-from visiongraph.client import Client
+from visionloop.client import Client
 
 
 def main():

@@ -18,7 +18,7 @@ make build       # sdist and wheel into dist/, checked with twine
 
 - **CI** (every PR and every commit to `main`): lint, the unit tests on Python 3.10 and 3.13, the examples, the docs build and the package build.
 - **Docs**: when `docs/`, `mkdocs.yml` or `src/` change on `main`, the site is built and published to https://visiongraph-docs.vercel.app.
-- **Release**: a tag `vX.Y.Z` matching `version` in `pyproject.toml` runs CI, builds the package and publishes it to PyPI as `visiongraph-agents`, then creates the GitHub release. See [CONTRIBUTING.md](https://github.com/ggarber/visiongraph/blob/main/CONTRIBUTING.md).
+- **Release**: a tag `vX.Y.Z` matching `version` in `pyproject.toml` runs CI, builds the package and publishes it to PyPI as `visionloop`, then creates the GitHub release. See [CONTRIBUTING.md](https://github.com/ggarber/visionloop/blob/main/CONTRIBUTING.md).
 
 ## Building these docs
 

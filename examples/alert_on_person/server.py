@@ -2,7 +2,7 @@
 the same model decides whether to call a tool. The context lines, tool calls and answer go back to
 the client.
 
-    pip install git+https://github.com/ggarber/visiongraph
+    pip install visionloop
     python examples/alert_on_person/server.py                        # listens on ws://0.0.0.0:8765
     OPENAI_API_KEY=... python examples/alert_on_person/server.py --detector openai --model openai   # no GPU
 
@@ -17,13 +17,13 @@ import argparse
 import logging
 import os
 
-from visiongraph import AgentResult, ContextUpdate, Graph, ToolResponse
-from visiongraph.agent import AgentNode, Tool, Toolset
-from visiongraph.detection import DetectionNode, LayaDetector, OpenAIDetector, Query
-from visiongraph.models import HostedModel, OpenAIModel
-from visiongraph.notify import CallbackChannel, Notifier
-from visiongraph.transport import TransportNode
-from visiongraph.vision import VisionNode
+from visionloop import AgentResult, ContextUpdate, Graph, ToolResponse
+from visionloop.agent import AgentNode, Tool, Toolset
+from visionloop.detection import DetectionNode, LayaDetector, OpenAIDetector, Query
+from visionloop.models import HostedModel, OpenAIModel
+from visionloop.notify import CallbackChannel, Notifier
+from visionloop.transport import TransportNode
+from visionloop.vision import VisionNode
 
 
 def main():

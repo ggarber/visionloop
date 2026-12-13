@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag vX.Y.Z (matching `version` in pyproject.toml) to publish visiongraph-agents X.Y.Z to
+# Push a tag vX.Y.Z (matching `version` in pyproject.toml) to publish visionloop X.Y.Z to
 # PyPI: the CI runs, the sdist and wheel are built and checked, published with PyPI's trusted
 # publishing (no token), and attached to a GitHub release.
 on:
@@ -40,7 +40,7 @@ jobs:
         run: |
           uv venv /tmp/check
           uv pip install --python /tmp/check/bin/python --no-deps dist/*.whl
-          /tmp/check/bin/python -c "import importlib.metadata as m; print(m.version('visiongraph-agents'))"
+          /tmp/check/bin/python -c "import importlib.metadata as m; print(m.version('visionloop'))"
       - uses: actions/upload-artifact@v4
         with: { name: dist, path: dist/ }
 
@@ -49,7 +49,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/project/visiongraph-agents/
+      url: https://pypi.org/project/visionloop/
     permissions:
       id-token: write          # trusted publishing
     steps:

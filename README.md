@@ -1,24 +1,24 @@
-# VisionGraph
+# VisionLoop
 
-Agents that watch video. VisionGraph detects what's in a stream, describes what happens, keeps a running context, and acts with tools, as a graph of small nodes that talk over pub/sub. Think [pipecat](https://github.com/pipecat-ai/pipecat), but for video, and a graph instead of a fixed pipeline.
+Agents that watch video. VisionLoop detects what's in a stream, describes what happens, keeps a running context, and acts with tools, as a graph of small nodes that talk over pub/sub. Think [pipecat](https://github.com/pipecat-ai/pipecat), but for video, and a graph instead of a fixed pipeline.
 
 - **Live or recorded.** Feed it a fragmented MP4 while it arrives (a camera stream, an upload) and segments are analysed before the stream ends. A regular mp4 is cut by time once it's complete.
 - **Cheap first.** A small detector looks at every segment; the model only describes segments where something was found.
 - **Local or hosted models.** [Laya](https://pypi.org/project/laya/) or YOLO for detection and Qwen3.5 (`HostedModel`) for vision and tool calling, on one GPU, Apple Silicon or the CPU. Or OpenAI for both (`OpenAIDetector`, `OpenAIModel`).
-- **Camera to server in one command.** `visiongraph-client ws://server:8765` records the default camera in 4 s chunks, runs YOLO, and sends the seconds before and after a person appears (see [the default client](docs/client.md)).
+- **Camera to server in one command.** `visionloop-client ws://server:8765` records the default camera in 4 s chunks, runs YOLO, and sends the seconds before and after a person appears (see [the default client](docs/client.md)).
 - **Small and hackable.** The core needs only Pillow and ffmpeg. Detectors, models and tools are small interfaces you can swap for your own.
 
-VisionGraph only moves events between nodes. It knows nothing about HTTP, sessions or where the media comes from: your app builds a graph, feeds it media, and subscribes to the events it cares about.
+VisionLoop only moves events between nodes. It knows nothing about HTTP, sessions or where the media comes from: your app builds a graph, feeds it media, and subscribes to the events it cares about.
 
 ## Install
 
 ```bash
-pip install git+https://github.com/ggarber/visiongraph
+pip install visionloop
 ```
 
 One install for everything: the graph, media input (camera, streams, ring buffer), the transport, the detectors (Laya, YOLO, OpenAI), the models (Qwen3.5 in-process, OpenAI), memory (Chroma) and notifications. It brings PyTorch, so it's a few GB; the models are only downloaded when first used.
 
-Python 3.10+, with `ffmpeg` and `ffprobe` on `PATH`. For development, clone it and `pip install -e .` (or `uv sync`). The `visiongraph` name on PyPI is a different project.
+Python 3.10+, with `ffmpeg` and `ffprobe` on `PATH`. For development, clone it and `pip install -e .` (or `uv sync`). The latest `main`: `pip install git+https://github.com/ggarber/visionloop`.
 
 **Start with [Getting started](docs/getting-started.md)**: a whole agent that runs without a GPU or an API key ([`examples/getting_started/agent.py`](examples/getting_started/agent.py)), and how to make it real.
 
@@ -58,7 +58,7 @@ Graph (one dispatch thread, running an asyncio loop):
 | `agent/` | `AgentNode(model, system_prompt)`: keeps the context and, at the end, runs the tool loop. One prompt, the system prompt; the user message is the context's timeline. `Context`: tagged lines per window, compacted into a running summary (`llm_summarizer`). `Tool` / `Toolset` |
 | `memory/` | `Memory` interface (`add`, `search`, `clear`) and `ChromaMemory` (Chroma in-process, persistent in a folder): what an `AgentNode` keeps across sessions |
 | `transport/` | `TransportNode`: one graph in two processes, over a WebSocket |
-| `client.py` | `Client` and the `visiongraph-client` command: MediaSource ► RingBuffer ► DetectionNode ► TransportNode |
+| `client.py` | `Client` and the `visionloop-client` command: MediaSource ► RingBuffer ► DetectionNode ► TransportNode |
 | `notify.py` | `Notifier`: throttles what an agent sends (at most N per video, no near-duplicates) and fans it out to channels (`WebhookChannel`, `CallbackChannel`) |
 | `utils/` | helpers for any node: throttles (`SkipIfBusy`, `MinInterval`, `Throttle`) that decide whether work may start now or is skipped |
 | `device.py` | picks cuda, mps or cpu |
@@ -74,12 +74,12 @@ The `VisionNode` and the `AgentNode` both take a `model`, and one instance can s
 ## One process
 
 ```python
-from visiongraph import Graph, AgentResult
-from visiongraph.agent import AgentNode, Tool
-from visiongraph.detection import DetectionNode, LayaDetector, Query
-from visiongraph.media import StreamSource
-from visiongraph.models import HostedModel
-from visiongraph.vision import VisionNode
+from visionloop import Graph, AgentResult
+from visionloop.agent import AgentNode, Tool
+from visionloop.detection import DetectionNode, LayaDetector, Query
+from visionloop.media import StreamSource
+from visionloop.models import HostedModel
+from visionloop.vision import VisionNode
 
 model = HostedModel("Qwen/Qwen3.5-2B")      # or OpenAIModel("gpt-4.1-mini")
 alert = Tool("send_alert", "Notify the owner.", {"type": "object", "properties": {"message": {"type": "string"}}},
@@ -104,8 +104,8 @@ Each node takes one prompt, its system prompt, as in Pipecat's LLM step (one sys
 
 ## Two machines, the default client, and tracing
 
-- A **`TransportNode`** (`visiongraph.transport`) connects a graph to a graph in another process over a WebSocket, forwarding events and media both ways. One agent can then run part on a camera (decode, detect) and part on a server (describe, plan). See [docs/transport.md](docs/transport.md) and `examples/distributed/`.
-- **The default client** (`visiongraph-client ws://server:8765 --objects person,dog`, or `Client("ws://server:8765", objects=["person"]).run()`): MediaSource ► RingBuffer ► DetectionNode ► TransportNode. While nothing is detected it keeps the last 8 s and sends nothing; then it sends those 8 s and the live chunks until nothing has been seen for 15 s. See [docs/client.md](docs/client.md).
+- A **`TransportNode`** (`visionloop.transport`) connects a graph to a graph in another process over a WebSocket, forwarding events and media both ways. One agent can then run part on a camera (decode, detect) and part on a server (describe, plan). See [docs/transport.md](docs/transport.md) and `examples/distributed/`.
+- **The default client** (`visionloop-client ws://server:8765 --objects person,dog`, or `Client("ws://server:8765", objects=["person"]).run()`): MediaSource ► RingBuffer ► DetectionNode ► TransportNode. While nothing is detected it keeps the last 8 s and sends nothing; then it sends those 8 s and the live chunks until nothing has been seen for 15 s. See [docs/client.md](docs/client.md).
 - **`TRACE=1`** logs every event published in a graph, with its source, and every node that handles it. See [docs/tracing.md](docs/tracing.md).
 
 ## Examples

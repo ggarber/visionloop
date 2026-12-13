@@ -44,7 +44,7 @@ class TransportNode(Node):
             if t is Begin:
                 raise TypeError("Begin can't be sent: every graph publishes its own")
             if not codec.can_send(t):
-                raise TypeError("%s can't be sent: register a codec with visiongraph.transport.register" % t.__name__)
+                raise TypeError("%s can't be sent: register a codec with visionloop.transport.register" % t.__name__)
         self.name = name or ("TransportNode(server)" if server else "TransportNode")
         self.ended = threading.Event()   # the peer's End arrived
         self.closed = threading.Event()  # the peer is gone

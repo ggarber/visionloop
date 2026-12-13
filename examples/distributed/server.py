@@ -1,7 +1,7 @@
 """One agent split across two machines. This side plans: the client's detections are added to
 the agent's context, and its tool calls and answer go back to the client.
 
-    pip install git+https://github.com/ggarber/visiongraph
+    pip install visionloop
     python examples/distributed/server.py                            # listens on ws://0.0.0.0:8765
 
 Planning: the default "rules" needs no model (it alerts when a chunk had something); --llm hosted
@@ -13,10 +13,10 @@ and OPENAI_MODEL). Set TRACE=1 to trace this side.
 import argparse
 import os
 
-from visiongraph import AgentResult, ContextUpdate, DetectionResult, Graph, ToolResponse, VisionResult
-from visiongraph.agent import AgentNode, Tool
-from visiongraph.models import Model
-from visiongraph.transport import TransportNode
+from visionloop import AgentResult, ContextUpdate, DetectionResult, Graph, ToolResponse, VisionResult
+from visionloop.agent import AgentNode, Tool
+from visionloop.models import Model
+from visionloop.transport import TransportNode
 
 
 class RulesModel(Model):
@@ -40,11 +40,11 @@ def main():
     args = p.parse_args()
 
     if args.llm == "hosted":
-        from visiongraph.models import HostedModel
+        from visionloop.models import HostedModel
 
         model = HostedModel()
     elif args.llm == "openai":
-        from visiongraph.models import OpenAIModel
+        from visionloop.models import OpenAIModel
 
         model = OpenAIModel(os.environ.get("OPENAI_MODEL", "gpt-4.1-mini"))   # key from OPENAI_API_KEY
     else:

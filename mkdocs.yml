@@ -1,6 +1,6 @@
-site_name: VisionGraph
+site_name: VisionLoop
 site_description: Agents that watch video, as a graph of nodes
-repo_url: https://github.com/ggarber/visiongraph
+repo_url: https://github.com/ggarber/visionloop
 edit_uri: edit/main/docs/
 docs_dir: docs
 site_dir: site

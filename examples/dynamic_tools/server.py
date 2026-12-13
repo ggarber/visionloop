@@ -8,8 +8,8 @@ only exists while the system is armed. Two things change the tools:
 
     python examples/dynamic_tools/server.py                         # listens on ws://0.0.0.0:8765
     python examples/dynamic_tools/server.py --armed-after 10        # armed by a timer after 10 s
-    python examples/dynamic_tools/server.py --llm hosted            # Qwen3.5 plans (visiongraph)
-    python examples/dynamic_tools/server.py --llm openai            # OpenAI plans (visiongraph, OPENAI_API_KEY)
+    python examples/dynamic_tools/server.py --llm hosted            # Qwen3.5 plans (visionloop)
+    python examples/dynamic_tools/server.py --llm openai            # OpenAI plans (visionloop, OPENAI_API_KEY)
 
 The default "rules" stand-in needs no model: if something was detected it arms the system (unless it
 is armed) and then sounds the alarm. Pair it with any client, e.g. examples/alert_on_person/client.py
@@ -22,11 +22,11 @@ import threading
 
 from PIL import ImageChops, ImageStat
 
-from visiongraph import AgentResult, ContextUpdate, DetectionResult, Graph, ToolResponse, VisionResult
-from visiongraph.agent import AgentNode, Tool, Toolset
-from visiongraph.detection import DetectionNode, Detector
-from visiongraph.models import Model
-from visiongraph.transport import TransportNode
+from visionloop import AgentResult, ContextUpdate, DetectionResult, Graph, ToolResponse, VisionResult
+from visionloop.agent import AgentNode, Tool, Toolset
+from visionloop.detection import DetectionNode, Detector
+from visionloop.models import Model
+from visionloop.transport import TransportNode
 
 OBJ = {"type": "object", "properties": {}}
 
@@ -103,11 +103,11 @@ def main():
     args = p.parse_args()
 
     if args.llm == "hosted":
-        from visiongraph.models import HostedModel
+        from visionloop.models import HostedModel
 
         model = HostedModel()
     elif args.llm == "openai":
-        from visiongraph.models import OpenAIModel
+        from visionloop.models import OpenAIModel
 
         model = OpenAIModel(os.environ.get("OPENAI_MODEL", "gpt-4.1-mini"))   # key from OPENAI_API_KEY
     else:

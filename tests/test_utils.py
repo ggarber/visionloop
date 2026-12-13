@@ -1,11 +1,11 @@
-"""visiongraph.utils: the throttles, and Graph.track (background work that End waits for)."""
+"""visionloop.utils: the throttles, and Graph.track (background work that End waits for)."""
 
 import asyncio
 import threading
 import unittest
 
-from visiongraph import End, Error, Graph, MediaSegment, Node, VisionResult
-from visiongraph.utils import MinInterval, SkipIfBusy, Throttle
+from visionloop import End, Error, Graph, MediaSegment, Node, VisionResult
+from visionloop.utils import MinInterval, SkipIfBusy, Throttle
 
 
 class ThrottleTest(unittest.TestCase):

@@ -1,4 +1,4 @@
-"""VisionGraph, a small framework for vision agents: nodes connected over pub/sub that turn media into
+"""VisionLoop, a small framework for vision agents: nodes connected over pub/sub that turn media into
 detections, descriptions, context and tool calls. See README.md."""
 
 from .data import (
@@ -24,7 +24,7 @@ from .graph import Graph, Node
 try:
     from importlib.metadata import PackageNotFoundError, version
 
-    __version__ = version("visiongraph-agents")
+    __version__ = version("visionloop")
 except PackageNotFoundError:   # running from a source tree that isn't installed
     __version__ = "0.0.0+unknown"
 

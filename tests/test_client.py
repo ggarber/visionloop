@@ -8,11 +8,11 @@ import tempfile
 import threading
 import unittest
 
-from visiongraph import BATCH, REALTIME, AgentResult, DetectionResult, Graph, MediaSegment, ReleasedSegment
-from visiongraph.client import Client
-from visiongraph.detection import DetectionNode, Detector
-from visiongraph.media import MediaSource, RingBuffer, camera_input
-from visiongraph.transport import TransportNode, codec, memory_pair
+from visionloop import BATCH, REALTIME, AgentResult, DetectionResult, Graph, MediaSegment, ReleasedSegment
+from visionloop.client import Client
+from visionloop.detection import DetectionNode, Detector
+from visionloop.media import MediaSource, RingBuffer, camera_input
+from visionloop.transport import TransportNode, codec, memory_pair
 
 HAVE_FFMPEG = shutil.which("ffmpeg") is not None and shutil.which("ffprobe") is not None
 
@@ -109,7 +109,7 @@ def seg(i, path=""):
 class RingBufferTest(unittest.TestCase):
     def run_ring(self, hits, n=10, **options):
         """Segments 0..n-1 through a ring; a fake detection after it (detected in `hits`)."""
-        from visiongraph import Node
+        from visionloop import Node
 
         class FakeDetection(Node):
             def setup(self):

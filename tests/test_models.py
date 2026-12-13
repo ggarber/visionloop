@@ -10,10 +10,10 @@ from unittest import mock
 
 from PIL import Image
 
-from visiongraph import DetectionResult, Graph, MediaSegment, VideoClip, VisionResult
-from visiongraph.detection import OpenAIDetector, Query
-from visiongraph.models import Model, OpenAIModel
-from visiongraph.vision import VisionNode
+from visionloop import DetectionResult, Graph, MediaSegment, VideoClip, VisionResult
+from visionloop.detection import OpenAIDetector, Query
+from visionloop.models import Model, OpenAIModel
+from visionloop.vision import VisionNode
 
 try:
     import httpx  # noqa: F401

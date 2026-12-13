@@ -5,9 +5,9 @@ import subprocess
 
 from PIL import ImageChops, ImageStat
 
-from visiongraph import AgentResult, ContextUpdate, DetectionResult, Graph, ToolResponse
-from visiongraph.detection import DetectionNode, Detector, Query
-from visiongraph.media import MediaSource
+from visionloop import AgentResult, ContextUpdate, DetectionResult, Graph, ToolResponse
+from visionloop.detection import DetectionNode, Detector, Query
+from visionloop.media import MediaSource
 
 
 class MotionDetector(Detector):

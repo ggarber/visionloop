@@ -2,7 +2,7 @@
 
 import unittest
 
-from visiongraph.notify import CallbackChannel, Notifier
+from visionloop.notify import CallbackChannel, Notifier
 
 
 class NotifierTest(unittest.TestCase):

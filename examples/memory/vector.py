@@ -1,6 +1,6 @@
 """Memory across sessions with ChromaMemory: the second run recalls the first.
 
-    pip install git+https://github.com/ggarber/visiongraph        # plus ffmpeg on PATH; no GPU or API key
+    pip install visionloop        # plus ffmpeg on PATH; no GPU or API key
     python examples/memory/vector.py
 
 Two sessions of the same 8 s test video share one ChromaMemory in a folder. In the first, the
@@ -16,10 +16,10 @@ import tempfile
 
 from common import run_session, test_video
 
-from visiongraph import DetectionResult, VisionResult
-from visiongraph.agent import AgentNode
-from visiongraph.memory import ChromaMemory
-from visiongraph.models import Model
+from visionloop import DetectionResult, VisionResult
+from visionloop.agent import AgentNode
+from visionloop.memory import ChromaMemory
+from visionloop.models import Model
 
 
 class RuleModel(Model):

@@ -11,10 +11,10 @@ import argparse
 
 from PIL import ImageStat
 
-from visiongraph import ContextUpdate, DetectionResult, Graph, Node
-from visiongraph.agent import Context
-from visiongraph.detection import DetectionNode, Detector
-from visiongraph.transport import TransportNode
+from visionloop import ContextUpdate, DetectionResult, Graph, Node
+from visionloop.agent import Context
+from visionloop.detection import DetectionNode, Detector
+from visionloop.transport import TransportNode
 
 
 class BrightnessDetector(Detector):

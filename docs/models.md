@@ -3,7 +3,7 @@
 A model is what the [VisionNode](vision.md) and the [AgentNode](agent.md) think with. Both take one as their first argument, `model`, and one instance can serve both:
 
 ```python
-from visiongraph.models import HostedModel
+from visionloop.models import HostedModel
 
 model = HostedModel()                                      # Qwen3.5-2B in this process
 graph = Graph([..., AgentNode(model, "You watch a camera.", toolset=[alert]),
@@ -12,7 +12,7 @@ graph = Graph([..., AgentNode(model, "You watch a camera.", toolset=[alert]),
 
 ## Model
 
-`visiongraph.models.Model` is the interface. Messages and tool schemas use the OpenAI chat shape:
+`visionloop.models.Model` is the interface. Messages and tool schemas use the OpenAI chat shape:
 
 | method | returns | used by |
 |---|---|---|
@@ -64,4 +64,4 @@ OpenAIModel("gpt-4.1", api_key=key)                              # the argument 
 OpenAIModel("qwen2.5-vl", api_key="none", base_url="http://localhost:8000/v1")   # a local server
 ```
 
-`visiongraph.models.openai_credentials(api_key, base_url)` applies the rule, for classes of your own.
+`visionloop.models.openai_credentials(api_key, base_url)` applies the rule, for classes of your own.

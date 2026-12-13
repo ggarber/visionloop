@@ -1,6 +1,6 @@
 """OpenAIDetector: an OpenAI vision model answers the Query's choice question, like Laya does locally.
 
-pip install git+https://github.com/ggarber/visiongraph. Evenly spaced frames are tiled into one contact sheet (like
+pip install visionloop. Evenly spaced frames are tiled into one contact sheet (like
 LayaDetector) and sent as one image, with the Query's `instructions` and its labels and their
 descriptions (`criteria`). The model must answer with JSON that has a probability for every label,
 enforced with a strict JSON schema (`response_format`). Credentials work as for OpenAIModel.

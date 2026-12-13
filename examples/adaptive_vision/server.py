@@ -15,7 +15,7 @@ VisionNode's system prompt while the stream runs.
   isn't described (the VisionNode logs a warning).
 - At the end of the stream the agent answers with a summary, as usual.
 
-    pip install git+https://github.com/ggarber/visiongraph
+    pip install visionloop
     python examples/adaptive_vision/server.py                     # Qwen3.5-2B in this process
     python examples/adaptive_vision/server.py --model rules       # no GPU: a stand-in model
     python examples/adaptive_vision/client.py --source video.mp4  # in another terminal
@@ -28,13 +28,13 @@ you can see the prompt change.
 import argparse
 import logging
 
-from visiongraph import AgentResult, ContextUpdate, DetectionResult, Graph, Node, ToolResponse, VisionResult
-from visiongraph.agent import AgentNode, Tool
-from visiongraph.detection import DetectionNode, Query, YoloDetector
-from visiongraph.models import HostedModel, Model, OpenAIModel
-from visiongraph.transport import TransportNode
-from visiongraph.utils import MinInterval
-from visiongraph.vision import VisionNode
+from visionloop import AgentResult, ContextUpdate, DetectionResult, Graph, Node, ToolResponse, VisionResult
+from visionloop.agent import AgentNode, Tool
+from visionloop.detection import DetectionNode, Query, YoloDetector
+from visionloop.models import HostedModel, Model, OpenAIModel
+from visionloop.transport import TransportNode
+from visionloop.utils import MinInterval
+from visionloop.vision import VisionNode
 
 BASE_VISION_PROMPT = "You describe short clips from a home camera factually, in one or two sentences."
 DEFAULT_FOCUS = "Describe what happens."
@@ -55,7 +55,7 @@ class PlanOnDetection(Node):
 
     def __init__(self, agent, min_interval_s=10.0):
         self.agent = agent
-        self.throttle = MinInterval(min_interval_s)   # visiongraph.utils
+        self.throttle = MinInterval(min_interval_s)   # visionloop.utils
 
     def setup(self):
         self.subscribe(DetectionResult, self.on_detection)

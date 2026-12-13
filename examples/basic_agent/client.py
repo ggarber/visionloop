@@ -4,12 +4,12 @@ prints what comes back: the agent's timeline as it grows, then its answer.
     python examples/basic_agent/client.py                         # the default camera
     python examples/basic_agent/client.py --source video.mp4      # a file, in real time (--fast: faster)
 
-Same as: visiongraph-client ws://127.0.0.1:8765 --objects ''
+Same as: visionloop-client ws://127.0.0.1:8765 --objects ''
 """
 
 import argparse
 
-from visiongraph.client import Client
+from visionloop.client import Client
 
 
 def main():

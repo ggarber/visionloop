@@ -5,14 +5,14 @@ objects, and sends the video around each detection to a server.
 
 As a class:
 
-    from visiongraph.client import Client
+    from visionloop.client import Client
 
     Client("ws://server:8765", objects=["person"]).run()          # until Ctrl-C
 
 From the command line:
 
-    visiongraph-client ws://server:8765 --objects person,dog
-    python -m visiongraph.client ws://server:8765 --source video.mp4
+    visionloop-client ws://server:8765 --objects person,dog
+    python -m visionloop.client ws://server:8765 --source video.mp4
 
 The video goes in chunks of `chunk_s` seconds. While nothing is detected the client sends
 nothing and keeps the last `buffer_s` seconds; when an object is detected it sends those
@@ -122,9 +122,9 @@ class Client:
 
 def main(argv=None):
     p = argparse.ArgumentParser(
-        prog="visiongraph-client",
+        prog="visionloop-client",
         description="Record the camera in chunks, detect objects, and send the video around each detection "
-                    "to a VisionGraph server.")
+                    "to a VisionLoop server.")
     p.add_argument("url", help="the server, e.g. ws://127.0.0.1:8765")
     p.add_argument("--objects", default="person",
                    help="comma-separated objects to detect (COCO names for YOLO); '' sends every chunk")

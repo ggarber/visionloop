@@ -1,14 +1,14 @@
 [project]
-# The distribution name on PyPI (`pip install visiongraph-agents`); the import name is `visiongraph`.
-# ("visiongraph" on PyPI is another project.) Releases: bump `version`, then push a tag vX.Y.Z.
-name = "visiongraph-agents"
+# The distribution and import name: `pip install visionloop`, `import visionloop`. Formerly
+# visiongraph (renamed before the first release). Releases: bump `version`, then push a tag vX.Y.Z.
+name = "visionloop"
 version = "0.1.0"
 description = "Agents that watch video: detect, describe, keep the context and act with tools, as a graph of nodes"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
-# One install for everything. The models still load lazily, so importing visiongraph stays cheap;
+# One install for everything. The models still load lazily, so importing visionloop stays cheap;
 # ffmpeg/ffprobe must be on PATH for media.
 dependencies = [
     "pillow>=9.0",
@@ -39,12 +39,12 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/ggarber/visiongraph"
+Homepage = "https://github.com/ggarber/visionloop"
 Documentation = "https://visiongraph-docs.vercel.app"
-Repository = "https://github.com/ggarber/visiongraph"
+Repository = "https://github.com/ggarber/visionloop"
 
 [project.scripts]
-visiongraph-client = "visiongraph.client:main"
+visionloop-client = "visionloop.client:main"
 
 [build-system]
 requires = ["hatchling>=1.27"]
@@ -54,7 +54,7 @@ build-backend = "hatchling.build"
 include = ["src", "tests", "README.md", "LICENSE", "pyproject.toml"]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/visiongraph"]
+packages = ["src/visionloop"]
 
 [tool.ruff]
 line-length = 120
@@ -70,7 +70,7 @@ ignore = ["UP031"]
 "tests/*" = ["E501"]   # long expected strings read better on one line
 
 [tool.ruff.lint.isort]
-known-first-party = ["visiongraph"]
+known-first-party = ["visionloop"]
 
 [dependency-groups]
 # Documentation site (docs/, mkdocs.yml): `make docs` / `make docs-serve`.

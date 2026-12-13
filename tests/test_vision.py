@@ -8,11 +8,11 @@ import unittest
 
 from PIL import Image
 
-from visiongraph import AgentResult, DetectionResult, End, Error, Graph, MediaSegment, Node, VideoClip, VisionResult
-from visiongraph.agent import AgentNode
-from visiongraph.models import Model
-from visiongraph.utils import MinInterval, SkipIfBusy
-from visiongraph.vision import VisionNode
+from visionloop import AgentResult, DetectionResult, End, Error, Graph, MediaSegment, Node, VideoClip, VisionResult
+from visionloop.agent import AgentNode
+from visionloop.models import Model
+from visionloop.utils import MinInterval, SkipIfBusy
+from visionloop.vision import VisionNode
 
 
 class SlowDescriber(Model):
@@ -59,7 +59,7 @@ class VisionNodeBackgroundTest(unittest.TestCase):
         model, log = SlowDescriber(0.4), []
         vision = VisionNode(model, "Describe.")
         g = Graph([Recorder(log), vision])
-        with self.assertLogs("visiongraph.vision.node", "WARNING") as logs:
+        with self.assertLogs("visionloop.vision.node", "WARNING") as logs:
             g.push(detection(0))
             g.push(detection(1))         # arrives while #0 is being described: skipped
             g.end(10)
@@ -69,7 +69,7 @@ class VisionNodeBackgroundTest(unittest.TestCase):
         self.assertEqual(len(model.described), 1)
         self.assertEqual(vision.skipped, 1)
         self.assertEqual(logs.output, [
-            "WARNING:visiongraph.vision.node:VisionNode skipped segment #1 (00:04-00:08): "
+            "WARNING:visionloop.vision.node:VisionNode skipped segment #1 (00:04-00:08): "
             "still describing segment #0 (00:00-00:04)"])
         self.assertNotIn(threading.main_thread().name, model.threads)   # describe ran on a worker thread
 
@@ -110,7 +110,7 @@ class VisionNodeBackgroundTest(unittest.TestCase):
         model, out = SlowDescriber(0.0), []
         g = Graph([VisionNode(model, "Describe.", throttle=MinInterval(10, clock=lambda: clock[0]))])
         g.subscribe(VisionResult, out.append)
-        with self.assertLogs("visiongraph.vision.node", "WARNING") as logs:
+        with self.assertLogs("visionloop.vision.node", "WARNING") as logs:
             g.push(detection(0))
             g.push(detection(1))          # within 10 s of #0: skipped
             g.end(5)

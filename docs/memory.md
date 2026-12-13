@@ -1,6 +1,6 @@
 # Memory
 
-An `AgentNode` forgets everything when its graph closes: its [context](agent.md#context) is one stream's. Memory is what it keeps **across sessions**: facts it learned, what happened yesterday. VisionGraph gives you two ways to add it, and they combine:
+An `AgentNode` forgets everything when its graph closes: its [context](agent.md#context) is one stream's. Memory is what it keeps **across sessions**: facts it learned, what happened yesterday. VisionLoop gives you two ways to add it, and they combine:
 
 | | built-in `memory=` | memory with tools |
 |---|---|---|
@@ -12,12 +12,12 @@ An `AgentNode` forgets everything when its graph closes: its [context](agent.md#
 ## Built-in memory
 
 ```bash
-pip install git+https://github.com/ggarber/visiongraph     # Chroma, in-process; its embedding model is downloaded once (~80 MB)
+pip install visionloop     # Chroma, in-process; its embedding model is downloaded once (~80 MB)
 ```
 
 ```python
-from visiongraph.agent import AgentNode
-from visiongraph.memory import ChromaMemory
+from visionloop.agent import AgentNode
+from visionloop.memory import ChromaMemory
 
 memory = ChromaMemory("memory/")      # a folder; ChromaMemory() keeps it in memory only
 agent = AgentNode(model, "You watch the front door.",
@@ -48,7 +48,7 @@ agent = AgentNode(model, "You watch the front door.",
 
 ### ChromaMemory
 
-`ChromaMemory(path=None, collection="visiongraph", embedding_function=None)` keeps the memory in [Chroma](https://www.trychroma.com), an open-source vector database, **running in this process**: no server, no API key.
+`ChromaMemory(path=None, collection="visionloop", embedding_function=None)` keeps the memory in [Chroma](https://www.trychroma.com), an open-source vector database, **running in this process**: no server, no API key.
 
 - **`path`**: a folder, so the memory survives restarts; `None` keeps it in memory, gone with the process.
 - **`collection`**: one folder can hold several agents' memories, one collection each (3 to 512 letters, digits, `.`, `_` or `-`).
@@ -59,7 +59,7 @@ agent = AgentNode(model, "You watch the front door.",
 
 ### The Memory interface
 
-Any store works if it implements three methods, from `visiongraph.memory.Memory`:
+Any store works if it implements three methods, from `visionloop.memory.Memory`:
 
 | method | does |
 |---|---|
@@ -71,7 +71,7 @@ Any store works if it implements three methods, from `visiongraph.memory.Memory`
 Qdrant, LanceDB, pgvector or a hosted service can sit behind it. The smallest one, with no embeddings at all:
 
 ```python
-from visiongraph.memory import Memory, MemoryItem
+from visionloop.memory import Memory, MemoryItem
 
 class ListMemory(Memory):
     """Keeps texts in a list; an item scores one point per word of it (over 3 letters) in the query."""
@@ -101,7 +101,7 @@ No `Memory` at all: give the model tools that read and write a store, and it dec
 ```python
 import json
 
-from visiongraph.agent import AgentNode, Tool
+from visionloop.agent import AgentNode, Tool
 
 
 class FactStore:
@@ -163,10 +163,10 @@ agent = AgentNode(model, "You watch a camera. Known facts:\n" + store.prompt(), 
 
 ## Examples
 
-[`examples/memory/`](https://github.com/ggarber/visiongraph/tree/main/examples/memory) runs two sessions of a test video, without a GPU or an API key:
+[`examples/memory/`](https://github.com/ggarber/visionloop/tree/main/examples/memory) runs two sessions of a test video, without a GPU or an API key:
 
 ```bash
-pip install git+https://github.com/ggarber/visiongraph
+pip install visionloop
 python examples/memory/vector.py      # ChromaMemory: the second session recalls the first
 python examples/memory/facts.py       # tools over a JSON file: the second session reads the fact back
 ```

@@ -7,7 +7,7 @@ comes back: the timeline, the agent's tool calls (set_vision_focus) and its answ
 
 import argparse
 
-from visiongraph.client import Client
+from visionloop.client import Client
 
 
 def main():

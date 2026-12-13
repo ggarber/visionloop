@@ -4,9 +4,9 @@ The `DetectionNode` decides, for every segment, which of a set of labels appear 
 
 | detector | runs | install | good for |
 |---|---|---|---|
-| [`LayaDetector`](#layadetector) | locally (GPU, Apple Silicon or CPU) | `visiongraph` | open-ended labels described in words |
-| [`YoloDetector`](#yolodetector) | locally, on a CPU or a Raspberry Pi | `visiongraph` | the 80 COCO classes (person, car, dog, ...), with boxes |
-| [`OpenAIDetector`](#openaidetector) | the OpenAI API (or a compatible server) | `visiongraph` | open-ended labels, no GPU |
+| [`LayaDetector`](#layadetector) | locally (GPU, Apple Silicon or CPU) | `visionloop` | open-ended labels described in words |
+| [`YoloDetector`](#yolodetector) | locally, on a CPU or a Raspberry Pi | `visionloop` | the 80 COCO classes (person, car, dog, ...), with boxes |
+| [`OpenAIDetector`](#openaidetector) | the OpenAI API (or a compatible server) | `visionloop` | open-ended labels, no GPU |
 | [your own](#your-own-detector) | anywhere | | anything else |
 
 ## Loading
@@ -45,7 +45,7 @@ DetectionNode(["movement"], MotionDetector(), threshold=0.3)  # your own detecto
 
 `YoloDetector(cfg=None, weights=None, names=None, input_size=416, min_confidence=0.25, nms=0.4)` runs YOLO with **OpenCV's DNN module**: no PyTorch, so it runs on a CPU or a Raspberry Pi.
 
-- **The default model** is YOLOv4-tiny trained on the 80 **COCO** classes: person, bicycle, car, dog, cat, bird, and so on. It is downloaded once, by `prepare()` (when the graph is built) or the first `detect`, into `~/.cache/visiongraph/yolo`; `VISIONGRAPH_CACHE` changes the folder. `detector.labels` lists the classes.
+- **The default model** is YOLOv4-tiny trained on the 80 **COCO** classes: person, bicycle, car, dog, cat, bird, and so on. It is downloaded once, by `prepare()` (when the graph is built) or the first `detect`, into `~/.cache/visionloop/yolo`; `VISIONLOOP_CACHE` changes the folder. `detector.labels` lists the classes.
 - **Probabilities:** P(label) is the highest confidence of that label in any frame. P("nothing") is 1 minus the highest target's.
 - **Boxes:** `answers["boxes"]` lists every target box as `{label, confidence, box: [x, y, w, h], time}`.
 - **Any Darknet YOLO model** works: pass its `cfg`, `weights` and class `names`, as paths or URLs.
@@ -83,8 +83,8 @@ It runs on the graph's thread, one clip at a time, so it needs no locks; blockin
 
 ```python
 from PIL import ImageStat
-from visiongraph import DetectionResult
-from visiongraph.detection import Detector
+from visionloop import DetectionResult
+from visionloop.detection import Detector
 
 class BrightnessDetector(Detector):
     def detect(self, clip, query):

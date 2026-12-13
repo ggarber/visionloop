@@ -1,6 +1,6 @@
 """Getting started: a whole agent in one process, without a GPU or API keys.
 
-    pip install git+https://github.com/ggarber/visiongraph                       # plus ffmpeg on PATH
+    pip install visionloop                       # plus ffmpeg on PATH
     python examples/getting_started/agent.py                  # makes a 12 s test video first
     python examples/getting_started/agent.py --source video.mp4
 
@@ -17,11 +17,11 @@ import tempfile
 
 from PIL import ImageChops, ImageStat
 
-from visiongraph import AgentResult, ContextUpdate, DetectionResult, Graph, ToolResponse, VisionResult
-from visiongraph.agent import AgentNode, Tool
-from visiongraph.detection import DetectionNode, Detector, Query
-from visiongraph.media import MediaSource
-from visiongraph.models import Model
+from visionloop import AgentResult, ContextUpdate, DetectionResult, Graph, ToolResponse, VisionResult
+from visionloop.agent import AgentNode, Tool
+from visionloop.detection import DetectionNode, Detector, Query
+from visionloop.media import MediaSource
+from visionloop.models import Model
 
 
 class MotionDetector(Detector):

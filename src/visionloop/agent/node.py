@@ -91,7 +91,7 @@ class AgentNode(Node):
     Together with `context.history()` (every context line, also those compacted since) it is the
     whole session as the planner saw it.
 
-    Memory: `memory` is a visiongraph.memory.Memory (e.g. ChromaMemory) kept across sessions, or None.
+    Memory: `memory` is a visionloop.memory.Memory (e.g. ChromaMemory) kept across sessions, or None.
       - Recall: before the tool loop it searches the memory with the timeline (its last
         `recall_chars` characters) and puts the `recall_k` best items in the user message as a
         <memories> block: where the template has {memories}, else after the timeline (with
