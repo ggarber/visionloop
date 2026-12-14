@@ -6,6 +6,9 @@ All notable changes to visionloop (`pip install visionloop`). The format follows
 
 ## Unreleased
 
+### Added
+- `VisionNode(..., overlap_s=...)`: each description also gets the last `overlap_s` seconds of the segment before it, so an action cut by a segment boundary is seen whole. Off by default.
+
 ## 0.1.0 - 2026-12-13
 
 First release on PyPI. Developed inside the claudecam repository, then as its own repository.
