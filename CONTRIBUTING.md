@@ -33,4 +33,4 @@ Publishing uses PyPI's [trusted publishing](https://docs.pypi.org/trusted-publis
 
 ## Docs
 
-The [Docs workflow](.github/workflows/docs.yml) publishes https://visiongraph-docs.vercel.app when `docs/`, `mkdocs.yml` or `src/` change on `main`. It needs a `VERCEL_TOKEN` repository secret; without it the docs are built but not published.
+The [Docs workflow](.github/workflows/docs.yml) publishes https://visionloop-docs.vercel.app when `docs/`, `mkdocs.yml` or `src/` change on `main`. It needs a `VERCEL_TOKEN` repository secret; without it the docs are built but not published.

@@ -17,7 +17,7 @@ make build       # sdist and wheel into dist/, checked with twine
 ## Continuous integration
 
 - **CI** (every PR and every commit to `main`): lint, the unit tests on Python 3.10 and 3.13, the examples, the docs build and the package build.
-- **Docs**: when `docs/`, `mkdocs.yml` or `src/` change on `main`, the site is built and published to https://visiongraph-docs.vercel.app.
+- **Docs**: when `docs/`, `mkdocs.yml` or `src/` change on `main`, the site is built and published to https://visionloop-docs.vercel.app.
 - **Release**: a tag `vX.Y.Z` matching `version` in `pyproject.toml` runs CI, builds the package and publishes it to PyPI as `visionloop`, then creates the GitHub release. See [CONTRIBUTING.md](https://github.com/ggarber/visionloop/blob/main/CONTRIBUTING.md).
 
 ## Building these docs
