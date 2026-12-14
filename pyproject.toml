@@ -40,7 +40,7 @@ classifiers = [
 
 [project.urls]
 Homepage = "https://github.com/ggarber/visionloop"
-Documentation = "https://visiongraph-docs.vercel.app"
+Documentation = "https://visionloop-docs.vercel.app"
 Repository = "https://github.com/ggarber/visionloop"
 
 [project.scripts]

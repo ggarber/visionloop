@@ -1,6 +1,6 @@
 name: Docs
 
-# Publishes https://visiongraph-docs.vercel.app when the docs change on main: the pages (docs/,
+# Publishes https://visionloop-docs.vercel.app when the docs change on main: the pages (docs/,
 # mkdocs.yml) or the docstrings the API reference is generated from (src/).
 on:
   push:
@@ -19,7 +19,7 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     env:
-      # The Vercel project visiongraph-docs (team ggarbers-projects). Only the token is a secret.
+      # The Vercel project visionloop (team ggarbers-projects; visiongraph-docs.vercel.app still serves it too). Only the token is a secret.
       VERCEL_ORG_ID: team_kU8Eqn3b5he7UtjiPTVWR7lW
       VERCEL_PROJECT_ID: prj_Na41HhnaHPkC6npk0MW6qf9faQux
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}

@@ -19,7 +19,7 @@ make build       # sdist + wheel, twine check
 - **Conventional Commits:** `type(scope): summary`, imperative, lower case, no period. Breaking API changes use `!` and a `BREAKING CHANGE:` footer.
 - **Every change goes through a PR:** branch from `main`, `gh pr create`, wait for CI (`.github/workflows/ci.yml`), then `gh pr merge --squash --delete-branch`. Never push to `main` directly or merge red.
 - Never commit secrets, videos or `site/`.
-- **Docs** are published to https://visiongraph-docs.vercel.app by `.github/workflows/docs.yml` when `docs/`, `mkdocs.yml` or `src/` change on `main` (needs the `VERCEL_TOKEN` secret). Don't deploy by hand unless asked.
+- **Docs** are published to https://visionloop-docs.vercel.app by `.github/workflows/docs.yml` when `docs/`, `mkdocs.yml` or `src/` change on `main` (needs the `VERCEL_TOKEN` secret). Don't deploy by hand unless asked.
 - **Releases:** PyPI name `visionloop`, import name `visionloop`. Bump `version` in `pyproject.toml` and `CHANGELOG.md`, merge, then push a tag `vX.Y.Z`; `.github/workflows/release.yml` publishes (trusted publishing). Tagging publishes to PyPI: only when asked.
 - **Examples:** a new one that runs without a GPU or an API key goes in `scripts/run_examples.py` too.
 - Keep `CHANGELOG.md` "Unreleased" current for user-visible changes.
