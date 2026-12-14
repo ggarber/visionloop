@@ -148,3 +148,70 @@ class VisionNodeBackgroundTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FrameCounter(Model):
+    """describe() records how many frames it got and the prompt."""
+
+    def __init__(self):
+        self.calls = []
+
+    def describe(self, frames, fps, system, prompt, max_new_tokens=200):
+        self.calls.append((len(frames), round(fps, 2), prompt))
+        return "described", {"s": 0.0}
+
+
+def window(i, detected=True, seconds=4.0, start=None, frames=4):
+    start = i * seconds if start is None else start
+    seg = MediaSegment(i, "realtime", start, start + seconds)
+    times = [k * seconds / frames for k in range(frames)]
+    clip = VideoClip([Image.new("RGB", (32, 32), (i, 0, 0))] * frames, times, seconds, frames / seconds, segment=seg)
+    return DetectionResult(detected, 0.9 if detected else 0.1, {"person": 0.9}, ["person"], {}, seconds,
+                           segment=seg, clip=clip)
+
+
+class VisionNodeOverlapTest(unittest.TestCase):
+    def run_windows(self, node, windows):
+        g = Graph([node])
+        for w in windows:
+            g.push(w)
+            g.end(5) if w is windows[-1] else time.sleep(0.05)
+        g.close(5)
+
+    def test_without_overlap_each_window_alone(self):
+        model = FrameCounter()
+        self.run_windows(VisionNode(model, "Describe.", skip_if_busy=False), [window(0), window(1)])
+        self.assertEqual([c[0] for c in model.calls], [4, 4])
+        self.assertIn("This clip is 00:04-00:08", model.calls[1][2])
+
+    def test_overlap_adds_the_previous_windows_last_seconds(self):
+        model = FrameCounter()
+        node = VisionNode(model, "Describe.", skip_if_busy=False, overlap_s=2.0)
+        w0, w1 = window(0), window(1)
+        self.run_windows(node, [w0, w1])
+        # the first window has nothing before it; the second gets #0's frames at 2 s and 3 s
+        self.assertEqual([c[0] for c in model.calls], [4, 6])
+        self.assertIn("This clip is 00:00-00:04", model.calls[0][2])
+        self.assertIn("This clip is 00:02-00:08", model.calls[1][2])
+        self.assertEqual(model.calls[1][1], 1.0)   # 6 frames over 6 s
+        self.assertEqual(w1.segment.timings["vision_overlap_s"], 2.0)
+        self.assertNotIn("vision_overlap_s", w0.segment.timings)
+
+    def test_overlap_uses_a_window_that_was_not_detected(self):
+        model = FrameCounter()
+        node = VisionNode(model, "Describe.", skip_if_busy=False, overlap_s=4.0)
+        self.run_windows(node, [window(0, detected=False), window(1)])
+        self.assertEqual([c[0] for c in model.calls], [8])   # #0 isn't described, but #1 sees it
+        self.assertIn("This clip is 00:00-00:08", model.calls[0][2])
+
+    def test_no_overlap_across_a_gap(self):
+        model = FrameCounter()
+        node = VisionNode(model, "Describe.", skip_if_busy=False, overlap_s=2.0)
+        self.run_windows(node, [window(0), window(1, start=10.0)])
+        self.assertEqual([c[0] for c in model.calls], [4, 4])
+
+    def test_overlap_respects_max_frames(self):
+        model = FrameCounter()
+        node = VisionNode(model, "Describe.", skip_if_busy=False, overlap_s=4.0, max_frames=6)
+        self.run_windows(node, [window(0, frames=8), window(1, frames=8)])
+        self.assertEqual([c[0] for c in model.calls], [6, 6])
