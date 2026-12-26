@@ -44,7 +44,8 @@ class WebSocketTransport(Transport):
     to the first client that connects; otherwise it connects to the URL, retrying for
     `connect_timeout_s` while the server starts."""
 
-    def __init__(self, url, server=False, connect_timeout_s=30.0, max_message_bytes=64 * 1024 * 1024):
+    def __init__(self, url, server=False, connect_timeout_s=30.0, max_message_bytes=64 * 1024 * 1024,
+                 reconnect=True, reconnect_delay_s=0.5, max_reconnect_delay_s=10.0):
         parts = urlsplit(url)
         if parts.scheme not in ("ws", "wss"):
             raise ValueError("WebSocketTransport needs a ws:// or wss:// URL, got %r" % url)
@@ -52,8 +53,14 @@ class WebSocketTransport(Transport):
         self.host, self.port = parts.hostname or "0.0.0.0", parts.port or (443 if parts.scheme == "wss" else 80)
         self.connect_timeout_s = connect_timeout_s
         self.max_message_bytes = max_message_bytes
+        self.reconnect = reconnect
+        self.reconnect_delay_s = reconnect_delay_s
+        self.max_reconnect_delay_s = max_reconnect_delay_s
         self._ws = None
         self._server = None
+        self._send_stop = None
+        self._pending = None
+        self._ever_connected = False
         self._outbox = queue.Queue()
         self._connected = threading.Event()
         self._closed = threading.Event()
@@ -68,11 +75,16 @@ class WebSocketTransport(Transport):
         from websockets.sync.server import serve
 
         def handler(ws):
-            if self._connected.is_set():  # one peer per transport
+            if self._ws is not None:  # one active peer per transport
                 ws.close(1013, "busy: this TransportNode already has a peer")
                 return
             self._attach(ws)
-            self._receive(ws)
+            try:
+                self._receive(ws)
+            finally:
+                self._detach()
+                if self._closed.is_set() or not self.reconnect:
+                    self._finish()
 
         with serve(handler, self.host, self.port, max_size=self.max_message_bytes) as server:
             self._server = server
@@ -82,28 +94,52 @@ class WebSocketTransport(Transport):
     def _connect(self):
         from websockets.sync.client import connect
 
+        delay = self.reconnect_delay_s
         deadline = time.monotonic() + self.connect_timeout_s
         while not self._closed.is_set():
             try:
                 with connect(self.url, max_size=self.max_message_bytes, open_timeout=5) as ws:
+                    self._ever_connected = True
+                    delay = self.reconnect_delay_s
                     self._attach(ws)
                     self._receive(ws)
-                return
-            except OSError as e:
-                if self._connected.is_set():  # the connection was lost after it was up
+                self._detach()
+                if self._closed.is_set() or not self.reconnect:
                     self._finish()
                     return
-                if time.monotonic() > deadline:
+                log.warning("TransportNode disconnected from %s; reconnecting in %.1fs", self.url, delay)
+            except OSError as e:
+                self._detach()
+                if self._closed.is_set():
+                    return
+                if not self._ever_connected and time.monotonic() > deadline:
                     log.warning("Could not connect to %s: %s", self.url, e)
                     self._finish()
                     return
-                time.sleep(0.5)
+                if self._ever_connected and not self.reconnect:
+                    self._finish()
+                    return
+                if self._ever_connected:
+                    log.warning("TransportNode reconnect to %s failed: %s; retrying in %.1fs", self.url, e, delay)
+            self._closed.wait(delay)
+            if self._ever_connected:
+                delay = min(self.max_reconnect_delay_s, delay * 2)
 
     def _attach(self, ws):
         self._ws = ws
+        stop = threading.Event()
+        self._send_stop = stop
         self._connected.set()
         log.info("TransportNode connected: %s", self.url)
-        threading.Thread(target=self._send_loop, name="ws-transport-send", daemon=True).start()
+        threading.Thread(target=self._send_loop, args=(ws, stop), name="ws-transport-send", daemon=True).start()
+
+    def _detach(self):
+        self._ws = None
+        if self._send_stop is not None:
+            self._send_stop.set()
+            self._send_stop = None
+        if self.server:
+            self._connected.clear()
 
     def wait_connected(self, timeout=None):
         return self._connected.wait(timeout)
@@ -121,22 +157,31 @@ class WebSocketTransport(Transport):
                     log.exception("TransportNode: could not handle a message")
         except ConnectionClosed:
             pass
-        self._finish()
 
     def send(self, message):
         raw = bytes(message) if isinstance(message, (bytes, bytearray, memoryview)) else _dumps(message)
         self._outbox.put(raw)
 
-    def _send_loop(self):
+    def _send_loop(self, ws, stop):
         from websockets.exceptions import ConnectionClosed
 
-        while True:
-            raw = self._outbox.get()
+        if self._pending is not None:
+            try:
+                ws.send(self._pending)
+                self._pending = None
+            except (ConnectionClosed, OSError):
+                return
+        while not stop.is_set():
+            try:
+                raw = self._outbox.get(timeout=0.05)
+            except queue.Empty:
+                continue
             if raw is None:
                 return
             try:
-                self._ws.send(raw)
-            except ConnectionClosed:
+                ws.send(raw)
+            except (ConnectionClosed, OSError):
+                self._pending = raw
                 return
 
     def _finish(self):
@@ -146,16 +191,20 @@ class WebSocketTransport(Transport):
 
     def close(self, timeout=10.0):
         """Sends what is queued, then closes."""
-        if self._connected.is_set():
+        if self._ws is not None:
             deadline = time.monotonic() + timeout
-            while not self._outbox.empty() and time.monotonic() < deadline:
+            while ((not self._outbox.empty() or self._pending is not None)
+                   and self._ws is not None and time.monotonic() < deadline):
                 time.sleep(0.05)
-            self._outbox.put(None)
+        self._closed.set()
+        if self._send_stop is not None:
+            self._send_stop.set()
+        self._outbox.put(None)
+        if self._ws is not None:
             try:
                 self._ws.close()
             except Exception:
                 pass
-        self._closed.set()
         if self._server is not None:
             self._server.shutdown()
 

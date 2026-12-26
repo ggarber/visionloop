@@ -78,7 +78,7 @@ The wire name of a type is its class name, so both sides must run the same versi
 
 | URL | transport |
 |---|---|
-| `ws://host:port`, `wss://…` | `WebSocketTransport`: JSON messages over one WebSocket; the server talks to the first client that connects |
+| `ws://host:port`, `wss://…` | `WebSocketTransport`: JSON text frames and binary `MediaSegment` frames over one WebSocket; reconnects automatically with exponential backoff (`reconnect=True` by default, `reconnect=False` to disable) |
 | — | `memory_pair()`: two ends in one process, for tests |
 
 The node takes a URL or a `Transport` object. Other transports, such as WebRTC data channels or MQTT, implement the same four methods (`start`, `send`, `wait_connected`, `close`) and are picked by URL scheme in `open_transport`.

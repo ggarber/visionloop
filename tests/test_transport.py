@@ -163,6 +163,35 @@ class TransportTest(unittest.TestCase):
         self.assertEqual(response.text, "Planned.")
         self.assertIn("person (p=0.90)", llm.prompts[0])
 
+    @unittest.skipUnless(HAVE_WS, "needs websockets")
+    def test_websocket_reconnects_after_drop(self):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        url = "ws://127.0.0.1:%d" % port
+        server_node = TransportNode(url, server=True, send=[])
+        server = Graph([server_node], name="server")
+        client_node = TransportNode(url, send=[DetectionResult], reconnect_delay_s=0.05, max_reconnect_delay_s=0.2)
+        client = Graph([client_node], name="client")
+        try:
+            self.assertTrue(client_node.wait_connected(5))
+            self.assertTrue(server_node.wait_connected(5))
+            client.publish(detection(seg(0)))
+            self.assertIsNotNone(server_node.wait(DetectionResult, timeout=5))
+
+            # Drop the server's active WebSocket; client should reconnect and deliver new messages
+            server_node.transport._ws.close()
+            import time
+            time.sleep(0.15)
+            client.publish(detection(seg(1)))
+            deadline = time.monotonic() + 5
+            while len(server_node.received(DetectionResult)) < 2 and time.monotonic() < deadline:
+                time.sleep(0.05)
+            self.assertEqual([d.segment.index for d in server_node.received(DetectionResult)], [0, 1])
+        finally:
+            client.close(5)
+            server.close(5)
+
 
 class TraceTest(unittest.TestCase):
     def test_trace_logs_events_and_handlers(self):
