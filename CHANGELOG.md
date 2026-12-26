@@ -6,7 +6,10 @@ All notable changes to visionloop (`pip install visionloop`). The format follows
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-26
+
 ### Added
+- `StreamSource(..., overlap_s=...)`, `Chunker(..., overlap_s=...)`, `time_windows(..., overlap_s=...)`, and `MediaSegment.trim_s`: each window after the first can include up to `overlap_s` seconds from the previous window (both fragmented MP4 streams and regular MP4 files). Off by default (`0.0`).
 - `VisionNode(..., overlap_s=...)`: each description also gets the last `overlap_s` seconds of the segment before it, so an action cut by a segment boundary is seen whole. Off by default.
 
 ## 0.1.0 - 2026-12-13

@@ -44,6 +44,7 @@ class MediaSegment(Event):
     cut: bool = False
     fragments: int = 0
     closed_at: float = 0.0              # time.monotonic() when the segment was complete
+    trim_s: float = 0.0                 # leading seconds to skip when decoding an overlapping fragment
     timings: dict = field(default_factory=dict)
     # decode() results by options: a VideoClip once decoded, the asyncio.Task while it decodes
     _decoded: dict = field(default_factory=dict, init=False, repr=False, compare=False)
@@ -87,6 +88,9 @@ class MediaSegment(Event):
         started = time.monotonic()
         if self.cut:
             clip = await asyncio.to_thread(frames.extract, self.path, start=self.start_s, length=self.length_s,
+                                           **opts)
+        elif self.trim_s:
+            clip = await asyncio.to_thread(frames.extract, self.path, start=self.trim_s, length=self.length_s,
                                            **opts)
         else:
             clip = await asyncio.to_thread(frames.extract, self.path, known_duration=self.length_s, **opts)
