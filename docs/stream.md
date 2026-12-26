@@ -4,12 +4,13 @@ Media that arrives as bytes (an upload, a live stream) goes into a graph through
 
 ## StreamSource
 
-`StreamSource(graph, buffered_s=None, batch_s=10.0, realtime_s=4.0, min_s=1.0, workdir=None)` turns an incoming stream into `MediaSegment`s and pushes them into the graph.
+`StreamSource(graph, buffered_s=None, batch_s=10.0, realtime_s=4.0, min_s=1.0, workdir=None, overlap_s=0.0)` turns an incoming stream into `MediaSegment`s and pushes them into the graph.
 
 - **Fragmented MP4** (a live stream or a chunked upload): `feed(bytes)` as the data arrives. Each window is cut **as soon as it is complete**, written as a small standalone fMP4 (init segment and its fragments), and pushed. `feed` is cheap enough to call on an event loop.
 - **Regular mp4**: it can't be cut while it arrives. `end(path)` cuts it by time once complete.
 - **`buffered_s`**: how many seconds at the start were recorded earlier (a camera's ring buffer). Fragments before that are `BATCH` and grouped into `batch_s` windows; later ones are `REALTIME` and grouped into shorter `realtime_s` windows. `None` means everything is batch.
-- Windows follow the **stream's own timestamps** (each fragment's `tfdt`), not when the bytes arrived, and never overlap. A tail shorter than `min_s` is merged into the window before it.
+- **`overlap_s`**: when `> 0`, each window after the first includes up to `overlap_s` seconds from the previous window (for example, two 4 s chunks with `overlap_s=2.0` produce `0-4` s and `2-8` s).
+- Windows follow the **stream's own timestamps** (each fragment's `tfdt`), not when the bytes arrived. A tail shorter than `min_s` is merged into the window before it.
 - **It belongs to the graph.** It isn't a node, but it registers with the graph (`graph.on_close`), so `graph.close()` (or `cancel()`) removes its temporary folder.
 
 ```python

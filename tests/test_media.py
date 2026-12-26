@@ -36,6 +36,11 @@ class TimeWindowsTest(unittest.TestCase):
             ("batch", 0.0, 10.0), ("batch", 10.0, 12.0), ("realtime", 12.0, 16.0), ("realtime", 16.0, 20.0),
             ("realtime", 20.0, 24.0), ("realtime", 24.0, 25.5)])
 
+    def test_overlapping_time_windows(self):
+        windows = time_windows(8.0, buffered_s=0.0, lengths={"batch": 4.0, "realtime": 4.0}, overlap_s=2.0)
+        self.assertEqual([(w.mode, w.start_s, w.end_s) for w in windows], [
+            ("realtime", 0.0, 4.0), ("realtime", 2.0, 8.0)])
+
 
 @unittest.skipUnless(HAVE_FFMPEG, "needs ffmpeg")
 class StreamSourceTest(unittest.TestCase):
@@ -180,6 +185,46 @@ class StreamSourceTest(unittest.TestCase):
         graph.close(30)
         self.assertEqual(len(seen), 1)
         self.assertIs(seen[0][0], seen[0][1])
+
+    def test_fmp4_overlapping_windows_2s_fragments(self):
+        segments, clips = [], []
+        graph = Graph([detection_node(fps=1.0)])
+        graph.subscribe(MediaSegment, segments.append)
+        graph.subscribe(VideoClip, clips.append)
+        source = StreamSource(graph, buffered_s=0.0, batch_s=4.0, realtime_s=4.0, overlap_s=2.0, workdir=self.dir)
+        # 8 s of 2s fragments -> window 0: 0-4s (4s), window 1: 2-8s (6s)
+        path_8s = os.path.join(self.dir, "test8.mp4")
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=160x120:rate=10:duration=8",
+                        "-c:v", "libx264", "-g", "20", "-pix_fmt", "yuv420p",
+                        "-movflags", "frag_keyframe+empty_moov+default_base_moof", path_8s], check=True)
+        with open(path_8s, "rb") as f:
+            while chunk := f.read(4096):
+                source.feed(chunk)
+        source.end(path_8s)
+        graph.end(30)
+        self.assertEqual([(s.start_s, s.end_s, s.trim_s) for s in segments], [(0.0, 4.0, 0.0), (2.0, 8.0, 0.0)])
+        self.assertEqual([len(c.frames) for c in clips], [4, 6])
+        graph.close()
+
+    def test_fmp4_overlapping_windows_4s_fragments(self):
+        segments, clips = [], []
+        graph = Graph([detection_node(fps=1.0)])
+        graph.subscribe(MediaSegment, segments.append)
+        graph.subscribe(VideoClip, clips.append)
+        source = StreamSource(graph, buffered_s=0.0, batch_s=4.0, realtime_s=4.0, overlap_s=2.0, workdir=self.dir)
+        # Two 4s fragments -> window 0: 0-4s (4s), window 1: 2-8s (6s with 2s trimmed from frag 0)
+        path_4s = os.path.join(self.dir, "test4s.mp4")
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=160x120:rate=10:duration=8",
+                        "-c:v", "libx264", "-g", "40", "-pix_fmt", "yuv420p",
+                        "-movflags", "frag_keyframe+empty_moov+default_base_moof", path_4s], check=True)
+        with open(path_4s, "rb") as f:
+            while chunk := f.read(4096):
+                source.feed(chunk)
+        source.end(path_4s)
+        graph.end(30)
+        self.assertEqual([(s.start_s, s.end_s, s.trim_s) for s in segments], [(0.0, 4.0, 0.0), (2.0, 8.0, 2.0)])
+        self.assertEqual([len(c.frames) for c in clips], [4, 6])
+        graph.close()
 
 
 if __name__ == "__main__":

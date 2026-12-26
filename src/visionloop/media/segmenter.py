@@ -4,8 +4,9 @@ A stream is one fMP4: the init segment (ftyp+moov), then fragments (moof+mdat), 
 video and then live video. `buffered_s` says how many seconds of media were recorded earlier:
   - fragments that start before that point are "batch" and grouped into `batch_s` windows,
   - later ones are "realtime" and grouped into `realtime_s` windows.
-Windows never overlap. A fragment's media time comes from its video track's tfdt box, so the
-grouping follows the video itself, not when the bytes arrived.
+Windows don't overlap unless `overlap_s > 0`, in which case each window after the first
+includes up to `overlap_s` seconds from the previous one. A fragment's media time comes from
+its video track's tfdt box, so the grouping follows the video itself, not when the bytes arrived.
 
 Each window is handed over as init segment + its fragments: a small standalone fMP4 that ffmpeg
 can decode on its own (every fragment starts on a keyframe).
@@ -34,6 +35,7 @@ class Window:
     data: bytes = b""    # standalone fMP4 (init + fragments); empty for time-based windows
     fragments: int = 0
     closed_at: float = 0.0  # time.monotonic() when the window was complete
+    trim_s: float = 0.0     # leading seconds to skip when decoding an overlapping fragment
 
     @property
     def length_s(self):
@@ -44,10 +46,12 @@ def mode_at(t, buffered_s):
     return BATCH if buffered_s is None or t < buffered_s - EPS else REALTIME
 
 
-def time_windows(duration_s, buffered_s, lengths, min_s=1.0):
+def time_windows(duration_s, buffered_s, lengths, min_s=1.0, overlap_s=0.0):
     """Windows for a whole file of `duration_s` seconds: batch windows up to `buffered_s`
     (everything when None), realtime windows after it. `lengths` = {mode: seconds}. A tail
-    shorter than `min_s` is merged into the window before it."""
+    shorter than `min_s` is merged into the window before it. With `overlap_s` > 0, each
+    window after the first starts up to `overlap_s` seconds into the previous one."""
+    overlap = max(0.0, float(overlap_s or 0.0))
     out = []
     t = 0.0
     while t < duration_s - EPS:
@@ -56,10 +60,11 @@ def time_windows(duration_s, buffered_s, lengths, min_s=1.0):
         if mode == BATCH and buffered_s is not None:
             end = min(end, buffered_s)
         end = min(end, duration_s)
+        start = round(max(0.0, t - overlap) if out else t, 3)
         if out and end - t < min_s and out[-1].mode == mode:
-            out[-1].end_s = end
+            out[-1].end_s = round(end, 3)
         else:
-            out.append(Window(len(out), mode, round(t, 3), round(end, 3)))
+            out.append(Window(len(out), mode, start, round(end, 3)))
         t = end
     return out
 
@@ -133,10 +138,12 @@ class Chunker:
     """Feed it the request body piece by piece; it calls `on_window(window)` as each window
     is complete. Call `close()` when the body ends."""
 
-    def __init__(self, buffered_s, on_window, clock, lengths):
-        """`lengths` = {BATCH: seconds, REALTIME: seconds}."""
+    def __init__(self, buffered_s, on_window, clock, lengths, overlap_s=0.0):
+        """`lengths` = {BATCH: seconds, REALTIME: seconds}. With `overlap_s` > 0, each window
+        after the first includes up to `overlap_s` seconds of fragments from the previous window."""
         self.buffered_s = buffered_s
         self.lengths = lengths
+        self.overlap_s = max(0.0, float(overlap_s or 0.0))
         self.on_window = on_window
         self.clock = clock          # time.monotonic, injectable for tests
         self.enabled = True         # False once the body turns out not to be a fragmented MP4
@@ -150,7 +157,8 @@ class Chunker:
         self._moof_t = None
         self._last_t = None         # start of the previous fragment
         self._gap = None            # duration of the previous fragment, used as an estimate
-        self._win = None            # open window: [mode, start_s, [fragments]]
+        self._win = None            # open window: [mode, start_s, [(rel_s, data)]]
+        self._history = []          # recent [(start_s, end_s, data)] for overlapping windows
 
     def _disable(self, why):
         if self.enabled:
@@ -218,7 +226,7 @@ class Chunker:
     def _fragment(self, data, t):
         if t is None:  # no video in this fragment: keep it with the open window
             if self._win is not None:
-                self._win[2].append(data)
+                self._win[2].append((None, data))
             return
         if self._origin is None:
             self._origin = t
@@ -233,7 +241,7 @@ class Chunker:
                 self._close(rel)
         if self._win is None:
             self._win = [mode, rel, []]
-        self._win[2].append(data)
+        self._win[2].append((rel, data))
         # Close as soon as the window is full instead of waiting for the next fragment
         # (which, live, arrives one fragment later). The next fragment's length is guessed
         # from the previous one; a wrong guess only shifts where the next window starts.
@@ -249,9 +257,35 @@ class Chunker:
     def _close(self, end):
         mode, start, frags = self._win
         self._win = None
-        w = Window(self.windows, mode, round(start, 3), None if end is None else round(end, 3),
-                   self._init + b"".join(frags), len(frags), self.clock())
+        win_start = start
+        trim_s = 0.0
+        overlap_frags = []
+        if self.overlap_s and self._history:
+            want_start = max(0.0, start - self.overlap_s)
+            overlap_frags = [(fs, fe, fd) for fs, fe, fd in self._history
+                             if fe > want_start + EPS and fs < start - EPS]
+            if overlap_frags:
+                win_start = want_start
+                trim_s = max(0.0, want_start - overlap_frags[0][0])
+
+        all_frags = [fd for _, _, fd in overlap_frags] + [fd for _, fd in frags]
+        w = Window(self.windows, mode, round(win_start, 3), None if end is None else round(end, 3),
+                   self._init + b"".join(all_frags), len(all_frags), self.clock(), trim_s=round(trim_s, 3))
         self.windows += 1
+
+        if self.overlap_s:
+            timed = [(i, fs) for i, (fs, _) in enumerate(frags) if fs is not None]
+            for idx, (pos, fs) in enumerate(timed):
+                fe = timed[idx + 1][1] if idx + 1 < len(timed) else (
+                    end if end is not None else (fs + self._gap if self._gap else fs))
+                # Include any trailing non-video fragments that belong to this fragment
+                end_pos = timed[idx + 1][0] if idx + 1 < len(timed) else len(frags)
+                chunk = b"".join(d for _, d in frags[pos:end_pos])
+                self._history.append((fs, fe, chunk))
+            if end is not None:
+                cutoff = end - self.overlap_s - EPS
+                self._history = [(fs, fe, fd) for fs, fe, fd in self._history if fe > cutoff]
+
         self.on_window(w)
 
     def close(self):

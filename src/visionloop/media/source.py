@@ -21,19 +21,21 @@ class StreamSource:
     to the graph: graph.close() (or cancel()) removes its temporary directory.
 
     `buffered_s`: seconds at the start of the stream that were recorded earlier ("batch"; None:
-    everything). Batch windows are `batch_s` long, live ("realtime") ones `realtime_s`."""
+    everything). Batch windows are `batch_s` long, live ("realtime") ones `realtime_s`.
+    `overlap_s`: seconds from the previous window to prepend to each window after the first."""
 
     def __init__(self, graph, buffered_s=None, batch_s=10.0, realtime_s=4.0, min_s=1.0, workdir=None,
-                 name="stream", clock=time.monotonic):
+                 name="stream", clock=time.monotonic, overlap_s=0.0):
         self.graph = graph
         self.buffered_s = buffered_s
         self.lengths = {BATCH: batch_s, REALTIME: realtime_s}
         self.min_s = min_s
+        self.overlap_s = max(0.0, float(overlap_s or 0.0))
         self.name = name
         self.clock = clock
         self.dir = tempfile.mkdtemp(prefix=name + "-", dir=workdir)
         graph.on_close(self._release)   # graph.close() / cancel() removes the windows' folder
-        self.chunker = Chunker(buffered_s, self._on_window, clock, self.lengths)
+        self.chunker = Chunker(buffered_s, self._on_window, clock, self.lengths, overlap_s=self.overlap_s)
 
     @property
     def fragmented(self):
@@ -54,7 +56,7 @@ class StreamSource:
         log.info("[%s] window %d (%s %.1f-%s s, %d fragments) queued", self.name, w.index, w.mode,
                  w.start_s, "?" if w.end_s is None else "%.1f" % w.end_s, w.fragments)
         self.graph.push(source=self, data=MediaSegment(w.index, w.mode, w.start_s, w.end_s, path=path,
-                                          fragments=w.fragments, closed_at=w.closed_at))
+                                          fragments=w.fragments, closed_at=w.closed_at, trim_s=w.trim_s))
 
     def end(self, path):
         """The stream ended; `path` is the complete file. Raises DecodeError if it isn't a
@@ -62,7 +64,8 @@ class StreamSource:
         self.chunker.close()
         if self.fragmented:
             return
-        for w in time_windows(frames.duration(path), self.buffered_s, self.lengths, self.min_s):
+        for w in time_windows(frames.duration(path), self.buffered_s, self.lengths, self.min_s,
+                              overlap_s=self.overlap_s):
             self.graph.push(source=self, data=MediaSegment(w.index, w.mode, w.start_s, w.end_s, path=path, cut=True,
                                               closed_at=self.clock()))
 

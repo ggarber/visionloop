@@ -2,7 +2,7 @@
 # The distribution and import name: `pip install visionloop`, `import visionloop`. Formerly
 # visiongraph (renamed before the first release). Releases: bump `version`, then push a tag vX.Y.Z.
 name = "visionloop"
-version = "0.1.0"
+version = "0.2.0"
 description = "Agents that watch video: detect, describe, keep the context and act with tools, as a graph of nodes"
 readme = "README.md"
 license = "MIT"
