@@ -21,7 +21,7 @@ def objects_query(objects, threshold=None):
 
 
 class DetectionNode(Node):
-    """MediaSegment -> VideoClip, DetectionResult, for every segment. Timing: detect_s.
+    """MediaSegment -> DetectionResult, for every segment. Timing: detect_s.
 
     What to look for, `query`:
 
@@ -36,10 +36,9 @@ class DetectionNode(Node):
     graph has two).
 
     It decodes the segment (`await segment.decode(fps, max_count, max_px)`: decoded once per set of
-    options and shared with any other node that asks for the same) and publishes the VideoClip
-    first, so nodes that count or keep frames can subscribe to it. Then it runs the detector and
-    publishes the DetectionResult, with `.clip` set: a VisionNode later in the graph describes those
-    frames. It works right after a MediaSource or a RingBuffer on a camera, and right after a
+    options and shared with any other node that asks for the same), runs the detector and
+    publishes the DetectionResult with `segment` set: a VisionNode later in the graph describes
+    those frames. It works right after a MediaSource or a RingBuffer on a camera, and right after a
     TransportNode on a server. A segment that can't be decoded becomes an Error (DecodeError, a
     ValueError)."""
 
@@ -72,10 +71,9 @@ class DetectionNode(Node):
         prepare(self.detector)
 
     async def on_segment(self, seg):
-        clip = await seg.decode(**self.opts)
-        await self.publish(clip)
+        seg = await seg.decode(**self.opts)
         started = time.monotonic()
-        detection = self.detector.detect(clip, self.query)
+        detection = self.detector.detect(seg, self.query)
         seg.timings["detect_s"] = round(time.monotonic() - started, 2)
-        detection.segment, detection.clip = seg, clip
+        detection.segment = seg
         await self.publish(detection)

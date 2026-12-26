@@ -10,7 +10,7 @@ import tempfile
 
 from PIL import Image
 
-from ..data import VideoClip
+from ..data import MediaSegment
 
 
 class DecodeError(ValueError):
@@ -32,8 +32,8 @@ def duration(path):
 
 
 def extract(path, start=None, length=None, known_duration=None, fps=2.0, max_count=32, max_px=512):
-    """A VideoClip of `path`, or of `length` seconds from `start` when given: frames sampled at
-    `fps` (fewer for long clips, at most `max_count`), longest edge at most `max_px`.
+    """A decoded MediaSegment of `path`, or of `length` seconds from `start` when given: frames
+    sampled at `fps` (fewer for long clips, at most `max_count`), longest edge at most `max_px`.
 
     `known_duration` overrides the probed duration: a window cut out of a fragmented MP4 keeps
     its media timestamps, and ffprobe then reports the time from 0 to its end."""
@@ -64,7 +64,9 @@ def extract(path, start=None, length=None, known_duration=None, fps=2.0, max_cou
                 frames.append(im.convert("RGB"))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    return VideoClip(frames, [round(i / fps, 2) for i in range(len(frames))], round(dur, 2), fps)
+    dur = round(dur, 2)
+    return MediaSegment(0, "", 0.0, dur, path=path, frames=frames,
+                        times=[round(i / fps, 2) for i in range(len(frames))], duration_s=dur, fps=fps)
 
 
 def pick(clip, n):

@@ -5,7 +5,7 @@ Agents that watch video. VisionLoop detects what's in a stream, describes what h
 - **Live or recorded.** Feed it a fragmented MP4 while it arrives (a camera stream, an upload) and segments are analysed before the stream ends. A regular mp4 is cut by time once it's complete.
 - **Cheap first.** A small detector looks at every segment; the model only describes segments where something was found.
 - **Local or hosted models.** [Laya](https://pypi.org/project/laya/) or YOLO for detection and Qwen3.5 (`HostedModel`) for vision and tool calling, on one GPU, Apple Silicon or the CPU. Or OpenAI for both (`OpenAIDetector`, `OpenAIModel`).
-- **Camera to server in one command.** `visionloop-client ws://server:8765` records the default camera in 4 s chunks, runs YOLO, and sends the seconds before and after a person appears (see [the default client](docs/client.md)).
+- **Camera to server in one command.** `visionloop-client ws://server:8765` records the default camera in chunks, runs YOLO, and sends the seconds before and after a person appears (see [the default client](docs/client.md)).
 - **Small and hackable.** The core needs only Pillow and ffmpeg. Detectors, models and tools are small interfaces you can swap for your own.
 
 VisionLoop only moves events between nodes. It knows nothing about HTTP, sessions or where the media comes from: your app builds a graph, feeds it media, and subscribes to the events it cares about.
@@ -29,7 +29,7 @@ MediaSource / StreamSource: a camera, a file or fMP4 bytes -> MediaSegment, push
 
 Graph (one dispatch thread, running an asyncio loop):
   Begin          (from the graph, first)
-  MediaSegment   -> DetectionNode -> VideoClip (await segment.decode()), then DetectionResult (.clip set)
+  MediaSegment   -> DetectionNode -> await segment.decode(), then DetectionResult (.segment set)
   DetectionResult      -> AgentNode     (with events=(VisionResult, DetectionResult): the segment's <detection> line) -> ContextUpdate
   DetectionResult      -> VisionNode    (only if detected, not while busy; model.describe in the background) -> VisionResult (queued)
   VisionResult   -> AgentNode     (adds the <perception> line) -> ContextUpdate
@@ -50,8 +50,8 @@ Graph (one dispatch thread, running an asyncio loop):
 | package | what |
 |---|---|
 | `graph.py` | `Node`, `Graph` (`push`, `publish`, `track`, `prepare`, `end`, `close`, `cancel`) |
-| `data.py` | `Event` and the built-in events: `Begin`, `MediaSegment`, `ReleasedSegment`, `VideoClip`, `DetectionResult`, `VisionResult`, `ContextUpdate`, `ToolRequest`, `ToolResponse`, `AgentResult`, `End`, `Error` |
-| `media/` | `MediaSource`: records a camera (or a file) with ffmpeg in chunks (4 s by default). `RingBuffer`: keeps the last seconds and releases them, then the live media, around detections. `StreamSource`: cuts a fragmented MP4 into segments while it arrives, or a regular mp4 by time once it's complete. Frame helpers (`extract`, `pick`, `contact_sheet`) |
+| `data.py` | `Event` and the built-in events: `Begin`, `MediaSegment`, `ReleasedSegment`, `DetectionResult`, `VisionResult`, `ContextUpdate`, `ToolRequest`, `ToolResponse`, `AgentResult`, `End`, `Error` |
+| `media/` | `MediaSource`: records a camera (or a file) with ffmpeg in chunks (`chunk_s`, configurable). `RingBuffer`: keeps the last seconds and releases them, then the live media, around detections. `StreamSource`: cuts a fragmented MP4 into segments while it arrives, or a regular mp4 by time once it's complete. Frame helpers (`extract`, `pick`, `contact_sheet`) |
 | `detection/` | `Detector` interface and `Query` (labels, targets, threshold). `LayaDetector` (local), `YoloDetector` (local, OpenCV, COCO classes), `OpenAIDetector` (OpenAI API, JSON probabilities per label). `DetectionNode(query, detector=YoloDetector())`: decodes each segment, publishes the clip and the detection; `query` is a `Query` or object names (`["person", "dog"]`) |
 | `models/` | `Model` interface (`chat`, `generate`, `describe`), shared by the VisionNode and the AgentNode. `HostedModel`: Qwen3.5 with transformers in this process, with its `<tool_call>` parser. `OpenAIModel`: OpenAI chat completions, or any compatible server |
 | `vision/` | `VisionNode(model, system_prompt)`: describes the segments where something was detected, in the background; a segment detected while a description is in progress is skipped, with a warning (`skip_if_busy=False` describes them all). One prompt, the system prompt (what to describe); the user message is built from the clip |

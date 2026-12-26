@@ -39,8 +39,8 @@ class Describe(Node):
         self.subscribe(DetectionResult, self.on_detection)
 
     async def on_detection(self, d):
-        clip = await d.segment.decode()          # shared with every node that asks for the same options
-        await self.publish(VisionResult(describe(clip), d.segment, d))
+        seg = await d.segment.decode()           # shared with every node that asks for the same options
+        await self.publish(VisionResult(describe(seg), seg, d))
 ```
 
 ### Background work
@@ -61,7 +61,7 @@ class Describe(Node):
         self.track(self.describe(d), d)          # returns at once
 
     async def describe(self, d):
-        text = await asyncio.to_thread(model_call, d.clip)
+        text = await asyncio.to_thread(model_call, d.segment)
         self.publish(VisionResult(text, d.segment, d))   # queued
 ```
 
@@ -126,7 +126,7 @@ A [TransportNode](transport.md) forwards data, media included, to a graph in ano
 
 ```
 Begin          (from the graph, first)
-MediaSegment   -> DetectionNode -> VideoClip (await segment.decode()), then DetectionResult (with .clip)
+MediaSegment   -> DetectionNode -> await segment.decode(), then DetectionResult (with .segment)
 DetectionResult      -> AgentNode     (with events=(VisionResult, DetectionResult): the segment's <detection> line) -> ContextUpdate
 DetectionResult      -> VisionNode    (only if detected, not while busy; model.describe in the background) -> VisionResult (queued)
 VisionResult   -> AgentNode     (adds the <perception> line) -> ContextUpdate

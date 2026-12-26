@@ -14,7 +14,7 @@ VisionNode(model, "You describe security camera footage precisely and briefly. "
 `VisionNode(model, system_prompt, *, max_new_tokens=200, max_frames=32, max_px=448, only_detected=True, skip_if_busy=True, throttle=None, overlap_s=0.0, prompt_template=..., segment_template=..., mode_hints=None)`
 
 - **One prompt.** `system_prompt` is the only prompt you write: what to look at and how to describe it. It follows Pipecat's approach to its LLM step: one system instruction, and the rest comes from the context. Here the context is the clip, so the user message is built for you.
-- **Input:** each `DetectionResult`, with its `.clip` (the frames the `DetectionNode` decoded). With `only_detected` (the default) it skips detections that found nothing.
+- **Input:** each `DetectionResult`, with its decoded `MediaSegment` (`detection.segment`, holding the frames the `DetectionNode` decoded). With `only_detected` (the default) it skips detections that found nothing.
 - **Frames:** at most `max_frames` evenly spaced frames, longest edge at most `max_px`, go to `model.describe(frames, fps, system_prompt, prompt, max_new_tokens)`.
 - **The user message** is the frames, then where the clip is and what the detector found:
 
@@ -59,7 +59,7 @@ That keeps a live stream from piling up descriptions the model can't keep up wit
 A stream is cut into segments of a few seconds, and an action can straddle a boundary: someone opens a door at the end of one segment and walks in at the start of the next, and neither half looks like anything. With `overlap_s`, each description also gets the end of the segment before it:
 
 ```python
-VisionNode(model, prompt, overlap_s=4.0)   # each 4 s segment is described with the 4 s before it
+VisionNode(model, prompt, overlap_s=4.0)   # each segment is described with up to 4 s before it
 ```
 
 - The previous segment's frames from its last `overlap_s` seconds come first, then the segment's own; `max_frames` caps them together (evenly spaced), and `fps` covers both.

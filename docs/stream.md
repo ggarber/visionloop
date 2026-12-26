@@ -25,16 +25,16 @@ graph.close()                                  # End, the answer, then the windo
 
 A `MediaSegment` has an `index`, a `mode` (`BATCH` for recorded media, `REALTIME` for live), `start_s` and `end_s` in seconds of the stream, the file, and per-node `timings`.
 
-`clip = await segment.decode(fps=2.0, max_count=32, max_px=512)` turns its video into evenly spaced frames (a `VideoClip`). It's a coroutine: call it from an `async def` handler (or `asyncio.run(...)` outside a graph).
+`seg = await segment.decode(fps=2.0, max_count=32, max_px=512)` decodes its video into evenly spaced frames, populating `frames`, `times`, `duration_s` and `fps` on the returned `MediaSegment`. It's a coroutine: call it from an `async def` handler (or `asyncio.run(...)` outside a graph).
 
 - **ffmpeg runs in a worker thread** (`asyncio.to_thread`). The graph still waits for it before the next subscriber or item: decoding never overlaps other work in the graph.
-- **Decoded once per set of options.** The clip is kept on the segment: every node that asks for the same `fps`, `max_count` and `max_px` gets the same `VideoClip`, and callers awaiting it at the same time share one decode. A failure (`DecodeError`, a `ValueError`) is kept too and raised to every caller; in a graph it becomes an `Error`.
+- **Decoded once per set of options.** The decoded frames are kept on the segment: every node that asks for the same `fps`, `max_count` and `max_px` gets the same `MediaSegment`, and callers awaiting it at the same time share one decode. A failure (`DecodeError`, a `ValueError`) is kept too and raised to every caller; in a graph it becomes an `Error`.
 - **Long segments get fewer frames per second**, so a clip never exceeds `max_count`. The longest edge is at most `max_px`.
 - **Timings:** each decode records `queued_s` (from when the segment was complete to the start of the decode) and `decode_s` in the segment's `timings`, and fills in `end_s` if it wasn't known.
 - **Files are left in place** while the graph runs. Whoever created a segment removes its file when the graph closes: the `StreamSource`, the `MediaSource`, or the `TransportNode` for segments received from a peer. (A `RingBuffer` deletes the segments that drop out of its buffer.)
 - **Memory:** the clip lives as long as the segment does.
 
-The `DetectionNode` decodes each segment this way and publishes the `VideoClip` before its `DetectionResult`, so nodes that want frames can subscribe to `VideoClip` or read `detection.clip`.
+The `DetectionNode` decodes each segment this way and sets `detection.segment` to the decoded `MediaSegment` (with `.frames`).
 
 Helpers in `visionloop.media`: `extract(path, ...)` to decode a file, `pick(clip, n)` for `n` evenly spaced frames, `contact_sheet(frames, cell)` to tile frames into one image, `duration(path)`.
 

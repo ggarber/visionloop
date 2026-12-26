@@ -33,7 +33,7 @@ class TransportNode(Node):
     pushed (e.g. to print the server's answers on a client).
 
     `transport` is a URL (ws://host:port; see transports.open_transport) or a Transport.
-    Media travels too: segments as their video file, clips as JPEG frames (see codec.py).
+    Media travels too: segments as binary frames carrying their video file (see codec.py).
     """
 
     def __init__(self, transport, server=False, send=(), workdir=None, name=None, on_receive=None, **options):

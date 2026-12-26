@@ -10,7 +10,7 @@ That's everything: the detectors (Laya, YOLO, OpenAI), the models (Qwen3.5 in th
 
 ## A first agent
 
-A video file goes through a `MediaSource` in 4 s chunks. A `DetectionNode` decodes each chunk and asks a tiny detector of its own whether the picture moves. The `AgentNode` keeps one context line per chunk and, at the end, asks its model what to do. The model is a stand-in with one rule, so it runs anywhere.
+A video file goes through a `MediaSource` in chunks. A `DetectionNode` decodes each chunk and asks a tiny detector of its own whether the picture moves. The `AgentNode` keeps one context line per chunk and, at the end, asks its model what to do. The model is a stand-in with one rule, so it runs anywhere.
 
 The whole file is [`examples/getting_started/agent.py`](https://github.com/ggarber/visionloop/tree/main/examples/getting_started/agent.py). Without `--source` it makes a 12 s test video first: 4 s of a still picture, then a moving test pattern.
 
@@ -34,7 +34,7 @@ class MotionDetector(Detector):
         return DetectionResult(detected=p >= query.threshold, probability=round(p, 4),
                          label_probabilities={"movement": round(p, 4), "nothing": round(1 - p, 4)},
                          targets=list(query.targets), answers={}, duration_s=clip.duration_s,
-                         segment=clip.segment)
+                         segment=clip)
 
 
 class RuleModel(Model):
@@ -83,7 +83,7 @@ answer  I alerted the owner.
 
 What happened:
 
-1. The graph published `Begin`. The camera pushed each 4 s chunk as a `MediaSegment`.
+1. The graph published `Begin`. The camera pushed each chunk as a `MediaSegment`.
 2. The `DetectionNode` decoded it into frames (`await segment.decode()`) and published a `DetectionResult`. The `AgentNode` turned it into a context line (`ContextUpdate`).
 3. `graph.close()` published `End`. The `AgentNode` ran its tool loop, with one prompt (its system prompt) and a user message built from the context, the `<timeline>` of those lines: the model called `send_alert`, then answered (`AgentResult`). Then the graph closed every node, which removed the camera's temporary files.
 

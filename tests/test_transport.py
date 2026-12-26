@@ -6,8 +6,6 @@ import socket
 import tempfile
 import unittest
 
-from PIL import Image
-
 from visionloop import (
     AgentResult,
     Begin,
@@ -18,7 +16,6 @@ from visionloop import (
     MediaSegment,
     Node,
     ToolResponse,
-    VideoClip,
     VisionResult,
 )
 from visionloop.agent import AgentNode
@@ -79,18 +76,20 @@ class CodecTest(unittest.TestCase):
 
     def test_media_travels(self):
         with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as f:
-            f.write(b"\x00\x00\x00\x18ftypmp42" + os.urandom(1000))
+            payload = b"\x00\x00\x00\x18ftypmp42" + os.urandom(1000)
+            f.write(payload)
         s = MediaSegment(0, "realtime", 0.0, 4.0, path=f.name)
-        got, ctx = roundtrip(s)
-        with open(got.path, "rb") as a, open(f.name, "rb") as b:
-            self.assertEqual(a.read(), b.read())
-        os.remove(f.name)
-        ctx.cleanup()
-        clip, ctx = roundtrip(VideoClip([Image.new("RGB", (64, 48), (200, 30, 30))], [0.0], 1.0, 1.0, seg(2)))
-        self.assertEqual((clip.frames[0].size, clip.segment.index), ((64, 48), 2))
-        r, g, b = clip.frames[0].getpixel((10, 10))
-        self.assertTrue(r > 150 and g < 80)   # JPEG keeps the colour
-        ctx.cleanup()
+        wire = codec.encode(s)
+        self.assertIsInstance(wire, bytes)
+        self.assertTrue(wire.endswith(payload))   # binary payload, not base64
+        ctx = codec.DecodeContext()
+        try:
+            got = codec.decode(wire, ctx)
+            with open(got.path, "rb") as a:
+                self.assertEqual(a.read(), payload)
+        finally:
+            os.remove(f.name)
+            ctx.cleanup()
 
 
 class Detector(Node):
