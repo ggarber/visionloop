@@ -17,7 +17,7 @@ The whole file is [`examples/getting_started/agent.py`](https://github.com/ggarb
 ```python
 from PIL import ImageChops, ImageStat
 
-from visionloop import ContextUpdate, DetectionResult, Graph, AgentResult, ToolResponse
+from visionloop import ContextUpdate, DetectionResult, Graph, AgentResult, ToolResponse, VisionResult
 from visionloop.agent import AgentNode, Tool
 from visionloop.detection import DetectionNode, Detector, Query
 from visionloop.media import MediaSource
@@ -56,7 +56,8 @@ graph = Graph([
     camera,
     DetectionNode(Query(criteria={"movement": "the picture moves", "nothing": "a still picture"},
                         targets=["movement"], threshold=0.1), MotionDetector()),
-    AgentNode(RuleModel(), "You watch a camera. Call send_alert if something moved.", toolset=[alert]),
+    AgentNode(RuleModel(), "You watch a camera. Call send_alert if something moved.", toolset=[alert],
+              events=(VisionResult, DetectionResult)),
 ])
 graph.subscribe(ContextUpdate, lambda u: print("context", u.line))
 graph.subscribe(ToolResponse, lambda r: print("tool   ", r.name, "->", r.result))

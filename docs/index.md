@@ -6,7 +6,7 @@ hide:
 
 <div class="vg-hero" markdown>
 
-# Vision<span class="vg-accent">Graph</span>
+# Vision<span class="vg-accent">Loop</span>
 
 <p class="vg-tagline">Agents that watch video. Detect what's in a stream, describe what happens, keep a running context and act with tools, as a small graph of nodes.</p>
 
@@ -61,7 +61,7 @@ graph = Graph([
 
     ---
 
-    About 2,500 lines. Detectors, models, memory and tools are small interfaces you can swap.
+    About 4,300 lines. Detectors, models, memory and tools are small interfaces you can swap.
 
 </div>
 
@@ -77,7 +77,7 @@ graph = Graph([
     </marker>
   </defs>
   <path class="vg-link vg-link--bypass" d="M386,110 V72 Q386,52 406,52 H868 Q888,52 888,72 V106" marker-end="url(#vg-arrow)"/>
-  <text class="vg-label" x="637" y="44">detections and descriptions both go on the timeline</text>
+  <text class="vg-label" x="637" y="44">descriptions (and optionally detections) go on the timeline</text>
   <path class="vg-link" d="M230,158 H282" marker-end="url(#vg-arrow)"/>
   <path class="vg-link" d="M486,158 H538" marker-end="url(#vg-arrow)"/>
   <path class="vg-link vg-link--bypass" d="M742,158 H794" marker-end="url(#vg-arrow)"/>

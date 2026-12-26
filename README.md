@@ -126,7 +126,7 @@ Each node takes one prompt, its system prompt, as in Pipecat's LLM step (one sys
 The full docs are Markdown in [`docs/`](docs/index.md): getting started, concepts, data, Input and Output (camera, stream, transport, the default client), the nodes (detection, VisionNode, AgentNode with its context, tools and memory, notifications), models, examples and an API reference generated from the docstrings. They build into an HTML site with [MkDocs](https://www.mkdocs.org/):
 
 ```bash
-make docs          # HTML into site/   (uv run --group docs mkdocs build --strict)
+make docs          # HTML into site/   (uv run --only-group docs mkdocs build --strict)
 make docs-serve    # live preview at http://127.0.0.1:8000
 ```
 

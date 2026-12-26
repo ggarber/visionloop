@@ -36,7 +36,7 @@ class PersonCount(Event):
 | type | published by | what |
 |---|---|---|
 | `Begin` | the graph, once, first | the stream starts: `graph` (its name), `started_at` (wall-clock time) |
-| `MediaSegment` | `media.MediaSource`, `media.StreamSource`, a `TransportNode` (or you) | a piece of media: `index`, `mode` (`BATCH` for recorded media, `REALTIME` for live), `start_s`, `end_s`, the file, per-node `timings`. `await segment.decode()` gives its frames |
+| `MediaSegment` | `media.MediaSource`, `media.StreamSource`, a `TransportNode` (or you) | a piece of media: `index`, `mode` (`BATCH` for recorded media, `REALTIME` for live), `start_s`, `end_s`, `trim_s` (leading overlap seconds to skip on decode), the file, per-node `timings`. `await segment.decode()` gives its frames |
 | `ReleasedSegment` | `media.RingBuffer` | a segment let through around a detection (`segment`, mode `BATCH` for stored ones, `REALTIME` for live). A TransportNode sends it as a plain `MediaSegment` |
 | `VideoClip` | `MediaSegment.decode()`, published by `detection.DetectionNode` | the segment's frames (PIL images), sampled once and shared by every model, with their times |
 | `DetectionResult` | `detection.DetectionNode` | `label_probabilities`, `detected`, `probability`; `segment`, the `MediaSegment` it was detected in (always set), and `clip`, its frames; helpers `objects()`, `short()`, `summary()` |
