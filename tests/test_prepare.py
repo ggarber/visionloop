@@ -9,7 +9,7 @@ from unittest import mock
 
 from PIL import Image
 
-from visionloop import DetectionResult, Graph, MediaSegment, VideoClip
+from visionloop import DetectionResult, Graph, MediaSegment
 from visionloop.agent import AgentNode
 from visionloop.detection import DetectionNode, Detector, LayaDetector, Query, YoloDetector
 from visionloop.memory import Memory
@@ -48,9 +48,9 @@ class CountingDetector(Detector):
         if not self.loads:
             self.loads += 1
 
-    def detect(self, clip, query):
+    def detect(self, seg, query):
         self.prepare()
-        return DetectionResult(True, 0.9, {"person": 0.9}, ["person"], {}, clip.duration_s, segment=clip.segment)
+        return DetectionResult(True, 0.9, {"person": 0.9}, ["person"], {}, seg.duration_s, segment=seg)
 
 
 class CountingMemory(Memory):
@@ -85,9 +85,9 @@ class GraphPrepareTest(unittest.TestCase):
         model = CountingModel()
         g = Graph([VisionNode(model, "Describe.")], prepare=False)
         self.assertEqual(model.loads, 0)
-        seg = MediaSegment(0, "batch", 0.0, 4.0)
-        clip = VideoClip([Image.new("RGB", (32, 32))] * 4, [0.0, 1.0, 2.0, 3.0], 4.0, 1.0, segment=seg)
-        g.push(DetectionResult(True, 0.9, {"person": 0.9}, ["person"], {}, 4.0, segment=seg, clip=clip))
+        seg = MediaSegment(0, "batch", 0.0, 4.0, frames=[Image.new("RGB", (32, 32))] * 4,
+                           times=[0.0, 1.0, 2.0, 3.0], duration_s=4.0, fps=1.0)
+        g.push(DetectionResult(True, 0.9, {"person": 0.9}, ["person"], {}, 4.0, segment=seg))
         g.end(5)
         self.assertEqual(model.loads, 1)      # loaded by the first describe
         g.close(5)

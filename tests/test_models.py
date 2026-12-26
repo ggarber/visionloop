@@ -10,7 +10,7 @@ from unittest import mock
 
 from PIL import Image
 
-from visionloop import DetectionResult, Graph, MediaSegment, VideoClip, VisionResult
+from visionloop import DetectionResult, Graph, MediaSegment, VisionResult
 from visionloop.detection import OpenAIDetector, Query
 from visionloop.models import Model, OpenAIModel
 from visionloop.vision import VisionNode
@@ -149,8 +149,9 @@ class OpenAIDetectorTest(unittest.TestCase):
         server = FakeOpenAI([(200, completion(json.dumps(answer)))])
         try:
             detector = OpenAIDetector("gpt-test", api_key="k", base_url=server.url, frames=4, cell_px=32)
-            clip = VideoClip(frames(6), [0, 1, 2, 3, 4, 5], 6.0, 1.0)
-            return detector.detect(clip, self.QUERY), server.requests[0]["body"]
+            seg = MediaSegment(0, "batch", 0.0, 6.0, frames=frames(6), times=[0, 1, 2, 3, 4, 5],
+                               duration_s=6.0, fps=1.0)
+            return detector.detect(seg, self.QUERY), server.requests[0]["body"]
         finally:
             server.close()
 
@@ -199,10 +200,9 @@ class VisionNodeTest(unittest.TestCase):
         g = Graph([VisionNode(model, "Describe what people do.", max_frames=4,
                               max_new_tokens={"batch": 50, "realtime": 20})])
         g.subscribe(VisionResult, out.append)
-        seg = MediaSegment(0, "batch", 0.0, 8.0)
-        clip = VideoClip(frames(8), list(range(8)), 8.0, 1.0)
-        g.push(DetectionResult(False, 0.1, {"person": 0.1}, ["person"], {}, 8.0, segment=seg, clip=clip))
-        g.push(DetectionResult(True, 0.9, {"person": 0.9}, ["person"], {}, 8.0, segment=seg, clip=clip))
+        seg = MediaSegment(0, "batch", 0.0, 8.0, frames=frames(8), times=list(range(8)), duration_s=8.0, fps=1.0)
+        g.push(DetectionResult(False, 0.1, {"person": 0.1}, ["person"], {}, 8.0, segment=seg))
+        g.push(DetectionResult(True, 0.9, {"person": 0.9}, ["person"], {}, 8.0, segment=seg))
         g.close(5)
         self.assertEqual([v.text for v in out], ["4 frames at 0.5 fps"])   # only the detected one
         messages, _, max_new = model.calls[0]
@@ -219,9 +219,8 @@ class VisionNodeTest(unittest.TestCase):
         model = FakeDescriber()
         g = Graph([VisionNode(model, "Describe.", prompt_template="[{segment}] {detection_summary} Go.",
                               segment_template="{start}-{end} {mode_hint}", mode_hints={"realtime": "LIVE"})])
-        seg = MediaSegment(0, "realtime", 4.0, 8.0)
-        clip = VideoClip(frames(4), list(range(4)), 4.0, 1.0)
-        g.push(DetectionResult(True, 0.9, {"dog": 0.9}, ["dog"], {}, 4.0, segment=seg, clip=clip))
+        seg = MediaSegment(0, "realtime", 4.0, 8.0, frames=frames(4), times=list(range(4)), duration_s=4.0, fps=1.0)
+        g.push(DetectionResult(True, 0.9, {"dog": 0.9}, ["dog"], {}, 4.0, segment=seg))
         g.close(5)
         messages = model.calls[0][0]
         self.assertEqual(messages[0]["content"], "Describe.")

@@ -37,7 +37,7 @@ DetectionNode(["movement"], MotionDetector(), threshold=0.3)  # your own detecto
 - **`query`** is what to look for: a [`Query`](#query), or object names (a list, or one comma-separated string). Each name becomes a label and a target, with a threshold of 0.5. With YOLO the names are COCO classes; for Laya and OpenAI a `Query` lets you describe each label and add a `"nothing"` one.
 - **`detector`** is `YoloDetector()` by default, or any `Detector`. It is built here and loaded when the graph is built (or on first use).
 - **`threshold`**, when given, replaces the query's: a segment is `detected` when P(any target) ≥ `threshold`.
-- **It decodes the segment** (`await segment.decode(fps, max_count, max_px)`, shared with any node asking for the same options) and publishes the `VideoClip` first, then runs the detector and publishes the `DetectionResult`, with `.clip` set so a `VisionNode` can describe the same frames. Timings: `queued_s`, `decode_s`, `detect_s`. A segment that can't be decoded becomes an `Error`.
+- **It decodes the segment** (`await segment.decode(fps, max_count, max_px)`, shared with any node asking for the same options) and runs the detector, then publishes the `DetectionResult` with `segment` set to the decoded `MediaSegment` (with `.frames`) so a `VisionNode` can describe the same frames. Timings: `queued_s`, `decode_s`, `detect_s`. A segment that can't be decoded becomes an `Error`.
 - **The same node runs on either side** of a [transport](transport.md): right after a `MediaSource` or a `RingBuffer` on a camera it decides what to send; right after a `TransportNode` on a server it detects in what arrives.
 - **`name`** names the node, e.g. when a graph has two.
 
@@ -71,12 +71,12 @@ DetectionNode(["movement"], MotionDetector(), threshold=0.3)  # your own detecto
 
 ## Your own detector
 
-Subclass `Detector` and implement `detect(clip, query)`. It gets a `VideoClip` (frames and their times) and the `Query`, and returns a `DetectionResult`:
+Subclass `Detector` and implement `detect(segment, query)`. It gets a decoded `MediaSegment` (`.frames`, `.times`, `.duration_s`, `.fps`) and the `Query`, and returns a `DetectionResult`:
 
 - give every label you were asked about a probability in `label_probabilities` (the `criteria`, or at least the `targets`);
 - set `detected` to P(any target) ≥ `query.threshold`, and `probability` to that P;
 - put anything else the detector produced in `answers`;
-- pass `segment=clip.segment`, the `MediaSegment` the clip was decoded from. It's optional: the `DetectionNode` always sets `segment` and `clip` to the segment it decoded before it publishes, so every published `DetectionResult` points at its segment (and a `VisionResult` at the same one).
+- pass `segment=segment`. It's optional: the `DetectionNode` always sets `segment` to the segment it decoded before it publishes, so every published `DetectionResult` points at its segment (and a `VisionResult` at the same one).
 
 It runs on the graph's thread, one clip at a time, so it needs no locks; blocking calls (a model, an HTTP request) are fine. If it has a model to load, keep the constructor cheap and load it in `prepare()` (idempotent), and call that from `detect` too.
 
@@ -92,7 +92,7 @@ class BrightnessDetector(Detector):
         return DetectionResult(detected=p >= query.threshold, probability=p,
                          label_probabilities={"bright": p, "nothing": 1 - p},
                          targets=list(query.targets), answers={}, duration_s=clip.duration_s,
-                         segment=clip.segment)
+                         segment=clip)
 ```
 
 Plug it in like any other: `DetectionNode(["bright"], BrightnessDetector())`, `DetectionNode(Query(criteria={}, targets=["bright"], threshold=0.5), BrightnessDetector())`, or the [default client](client.md)'s `detector=`.

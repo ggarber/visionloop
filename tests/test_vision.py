@@ -8,7 +8,7 @@ import unittest
 
 from PIL import Image
 
-from visionloop import AgentResult, DetectionResult, End, Error, Graph, MediaSegment, Node, VideoClip, VisionResult
+from visionloop import AgentResult, DetectionResult, End, Error, Graph, MediaSegment, Node, VisionResult
 from visionloop.agent import AgentNode
 from visionloop.models import Model
 from visionloop.utils import MinInterval, SkipIfBusy
@@ -39,9 +39,10 @@ class SlowDescriber(Model):
 
 
 def detection(i, seconds=4.0):
-    seg = MediaSegment(i, "realtime", i * seconds, (i + 1) * seconds)
-    clip = VideoClip([Image.new("RGB", (32, 32))] * 4, [0.0, 1.0, 2.0, 3.0], seconds, 1.0, segment=seg)
-    return DetectionResult(True, 0.9, {"person": 0.9}, ["person"], {}, seconds, segment=seg, clip=clip)
+    seg = MediaSegment(i, "realtime", i * seconds, (i + 1) * seconds,
+                       frames=[Image.new("RGB", (32, 32))] * 4, times=[0.0, 1.0, 2.0, 3.0],
+                       duration_s=seconds, fps=1.0)
+    return DetectionResult(True, 0.9, {"person": 0.9}, ["person"], {}, seconds, segment=seg)
 
 
 class Recorder(Node):
@@ -163,11 +164,12 @@ class FrameCounter(Model):
 
 def window(i, detected=True, seconds=4.0, start=None, frames=4):
     start = i * seconds if start is None else start
-    seg = MediaSegment(i, "realtime", start, start + seconds)
     times = [k * seconds / frames for k in range(frames)]
-    clip = VideoClip([Image.new("RGB", (32, 32), (i, 0, 0))] * frames, times, seconds, frames / seconds, segment=seg)
+    seg = MediaSegment(i, "realtime", start, start + seconds,
+                       frames=[Image.new("RGB", (32, 32), (i, 0, 0))] * frames, times=times,
+                       duration_s=seconds, fps=frames / seconds)
     return DetectionResult(detected, 0.9 if detected else 0.1, {"person": 0.9}, ["person"], {}, seconds,
-                           segment=seg, clip=clip)
+                           segment=seg)
 
 
 class VisionNodeOverlapTest(unittest.TestCase):

@@ -2,6 +2,7 @@
 types the same way (a dataclass subclass of Event) and publish them like the built-in ones."""
 
 import asyncio
+import dataclasses
 import math
 import time
 from dataclasses import dataclass, field
@@ -46,7 +47,11 @@ class MediaSegment(Event):
     closed_at: float = 0.0              # time.monotonic() when the segment was complete
     trim_s: float = 0.0                 # leading seconds to skip when decoding an overlapping fragment
     timings: dict = field(default_factory=dict)
-    # decode() results by options: a VideoClip once decoded, the asyncio.Task while it decodes
+    frames: list = field(default_factory=list, repr=False, compare=False)
+    times: list = field(default_factory=list, repr=False, compare=False)
+    duration_s: float = field(default=0.0, repr=False, compare=False)
+    fps: float = field(default=0.0, repr=False, compare=False)
+    # decode() results by options: a MediaSegment once decoded, the asyncio.Task while it decodes
     _decoded: dict = field(default_factory=dict, init=False, repr=False, compare=False)
 
     @property
@@ -54,30 +59,32 @@ class MediaSegment(Event):
         return None if self.end_s is None else self.end_s - self.start_s
 
     async def decode(self, fps=2.0, max_count=32, max_px=512):
-        """The segment as a VideoClip: evenly spaced frames sampled at `fps` (fewer for long
-        segments, at most `max_count`), longest edge at most `max_px`.
+        """Decode the segment into evenly spaced frames sampled at `fps` (fewer for long
+        segments, at most `max_count`), longest edge at most `max_px`. Returns a `MediaSegment`
+        with `frames`, `times`, `duration_s` and `fps` populated (this segment on the first decode,
+        or a copy with those fields if decoded again with different options).
 
         ffmpeg runs in a worker thread (asyncio.to_thread), and the result is kept on the segment
-        per set of options: every node that asks for the same options gets the same clip, decoded
-        once, and callers awaiting it at the same time share one decode. A failure (DecodeError, a
-        ValueError) is kept too and raised to every caller.
+        per set of options: every node that asks for the same options gets the same decoded
+        segment, decoded once, and callers awaiting it at the same time share one decode. A failure
+        (DecodeError, a ValueError) is kept too and raised to every caller.
 
         Each decode (once per set of options) records `queued_s` (from `closed_at` to its start)
-        and `decode_s` in `timings`, and sets `end_s` if it wasn't known. The clip lives as long
+        and `decode_s` in `timings`, and sets `end_s` if it wasn't known. The frames live as long
         as the segment does. The segment's file is left in place: whoever created it removes it
         and graph.close() releases it (StreamSource, MediaSource, TransportNode)."""
         key = (fps, max_count, max_px)
         cached = self._decoded.get(key)
-        if isinstance(cached, VideoClip):
+        if isinstance(cached, MediaSegment):
             return cached
         if cached is None:
             cached = self._decoded[key] = asyncio.ensure_future(self._decode(key))
         if cached.done():
-            clip = cached.result()  # raises a failed decode's error again
+            seg = cached.result()  # raises a failed decode's error again
         else:
-            clip = await asyncio.shield(cached)  # one caller being cancelled doesn't cancel the others' decode
-        self._decoded[key] = clip
-        return clip
+            seg = await asyncio.shield(cached)  # one caller being cancelled doesn't cancel the others' decode
+        self._decoded[key] = seg
+        return seg
 
     async def _decode(self, key):
         from .media import frames  # video imports this module
@@ -87,18 +94,24 @@ class MediaSegment(Event):
         self.timings["queued_s"] = round(time.monotonic() - self.closed_at, 2)
         started = time.monotonic()
         if self.cut:
-            clip = await asyncio.to_thread(frames.extract, self.path, start=self.start_s, length=self.length_s,
-                                           **opts)
+            decoded = await asyncio.to_thread(frames.extract, self.path, start=self.start_s, length=self.length_s,
+                                              **opts)
         elif self.trim_s:
-            clip = await asyncio.to_thread(frames.extract, self.path, start=self.trim_s, length=self.length_s,
-                                           **opts)
+            decoded = await asyncio.to_thread(frames.extract, self.path, start=self.trim_s, length=self.length_s,
+                                              **opts)
         else:
-            clip = await asyncio.to_thread(frames.extract, self.path, known_duration=self.length_s, **opts)
+            decoded = await asyncio.to_thread(frames.extract, self.path, known_duration=self.length_s, **opts)
         self.timings["decode_s"] = round(time.monotonic() - started, 2)
         if self.end_s is None:
-            self.end_s = round(self.start_s + clip.duration_s, 3)
-        clip.segment = self
-        return clip
+            self.end_s = round(self.start_s + decoded.duration_s, 3)
+        if not self.frames:
+            self.frames = decoded.frames
+            self.times = decoded.times
+            self.duration_s = decoded.duration_s
+            self.fps = decoded.fps
+            return self
+        return dataclasses.replace(self, frames=decoded.frames, times=decoded.times,
+                                   duration_s=decoded.duration_s, fps=decoded.fps, source=self.source)
 
 
 @dataclass(eq=False)
@@ -111,25 +124,15 @@ class ReleasedSegment(Event):
 
 
 @dataclass(eq=False)
-class VideoClip(Event):
-    """A segment decoded into evenly spaced frames."""
-    frames: list                        # PIL RGB images
-    times: list                         # seconds from the start of the clip, one per frame
-    duration_s: float
-    fps: float                          # rate the frames were sampled at
-    segment: MediaSegment | None = None
-
-
-@dataclass(eq=False)
 class DetectionResult(Event):
-    """What a detector found in a clip. `label_probabilities` has P(label) for every label it was
+    """What a detector found in a segment. `label_probabilities` has P(label) for every label it was
     asked about; `targets` are the labels that count; `detected` is P(any target) >= threshold.
 
-    `segment` is the MediaSegment it was detected in, and `clip` the frames it looked at
-    (`clip.segment` is the same segment). A detector may leave them out: the DetectionNode always
-    sets them to the segment it decoded before publishing, so every published DetectionResult has its
-    segment. Received over a transport, `segment` is rebuilt from its metadata (index, mode, start,
-    end, timings), without the media, and `clip` is None."""
+    `segment` is the MediaSegment it was detected in (with decoded `frames`, `times`, `duration_s`
+    and `fps`). A detector may leave it out: the DetectionNode always sets `segment` to the segment
+    it decoded before publishing, so every published DetectionResult has its segment. Received over
+    a transport, `segment` is rebuilt from its metadata (index, mode, start, end, timings), without
+    the media or frames."""
     detected: bool
     probability: float
     label_probabilities: dict
@@ -138,7 +141,6 @@ class DetectionResult(Event):
     duration_s: float
     frame_times_s: list = field(default_factory=list)
     segment: MediaSegment = None        # always set once published (see above)
-    clip: VideoClip | None = None
 
     def to_dict(self):
         return {"detected": self.detected, "probability": self.probability,

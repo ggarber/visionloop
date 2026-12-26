@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 import unittest
 
-from visionloop import DetectionResult, Error, Graph, MediaSegment, Node, VideoClip
+from visionloop import DetectionResult, Error, Graph, MediaSegment, Node
 from visionloop.detection import DetectionNode, Detector, Query
 from visionloop.media import DecodeError, StreamSource
 from visionloop.media.segmenter import time_windows
@@ -56,10 +56,9 @@ class StreamSourceTest(unittest.TestCase):
         shutil.rmtree(self.dir, ignore_errors=True)
 
     def test_fmp4_cut_while_arriving_and_decoded(self):
-        segments, clips, detections = [], [], []
+        segments, detections = [], []
         graph = Graph([detection_node(fps=1.0)])
         graph.subscribe(MediaSegment, segments.append)
-        graph.subscribe(VideoClip, clips.append)
         graph.subscribe(DetectionResult, detections.append)
         source = StreamSource(graph, buffered_s=8.0, batch_s=4.0, realtime_s=2.0, workdir=self.dir)
         with open(self.path, "rb") as f:
@@ -78,10 +77,10 @@ class StreamSourceTest(unittest.TestCase):
         self.assertTrue(source.fragmented)
         self.assertEqual([(s.mode, s.start_s) for s in segments],
                          [("batch", 0.0), ("batch", 4.0), ("realtime", 8.0), ("realtime", 10.0)])
-        self.assertEqual(len(clips), 4)
-        self.assertTrue(all(c.frames and c.segment is not None for c in clips))
-        # the DetectionNode publishes the clip, then the detection that carries it
-        self.assertEqual([d.clip for d in detections], clips)
+        self.assertEqual(len(segments), 4)
+        self.assertTrue(all(s.frames for s in segments))
+        # the DetectionResult carries the decoded MediaSegment
+        self.assertEqual([d.segment for d in detections], segments)
         self.assertTrue(all({"queued_s", "decode_s", "detect_s"} <= set(s.timings) for s in segments))
 
     def test_decode_cached_shared_and_file_kept(self):
@@ -108,7 +107,7 @@ class StreamSourceTest(unittest.TestCase):
         self.assertIs(a, c)
         self.assertIsNot(a, d)
         self.assertEqual(calls, [(1.0, 32, 512), (0.5, 32, 512)])
-        self.assertIs(a.segment, seg)
+        self.assertIs(a, seg)
         self.assertEqual(len(a.frames), 12)
         self.assertEqual(seg.end_s, 12.0)               # filled in from the decoded duration
         self.assertIn("decode_s", seg.timings)
@@ -166,7 +165,6 @@ class StreamSourceTest(unittest.TestCase):
         graph.close(30)
         (d,), (v,) = detections, visions
         self.assertIs(d.segment, seg)        # CountFrames left it out: the node set it
-        self.assertIs(d.clip.segment, seg)
         self.assertIs(v.segment, seg)
         self.assertIs(v.detection, d)
 
@@ -178,7 +176,7 @@ class StreamSourceTest(unittest.TestCase):
                 self.subscribe(DetectionResult, self.on)
 
             async def on(self, d):
-                seen.append((d.clip, await d.segment.decode(fps=1.0)))
+                seen.append((d.segment, await d.segment.decode(fps=1.0)))
 
         graph = Graph([detection_node(fps=1.0), Watcher()])
         graph.push(MediaSegment(0, "batch", 0.0, 12.0, path=self.path))
@@ -187,10 +185,9 @@ class StreamSourceTest(unittest.TestCase):
         self.assertIs(seen[0][0], seen[0][1])
 
     def test_fmp4_overlapping_windows_2s_fragments(self):
-        segments, clips = [], []
+        segments = []
         graph = Graph([detection_node(fps=1.0)])
         graph.subscribe(MediaSegment, segments.append)
-        graph.subscribe(VideoClip, clips.append)
         source = StreamSource(graph, buffered_s=0.0, batch_s=4.0, realtime_s=4.0, overlap_s=2.0, workdir=self.dir)
         # 8 s of 2s fragments -> window 0: 0-4s (4s), window 1: 2-8s (6s)
         path_8s = os.path.join(self.dir, "test8.mp4")
@@ -203,14 +200,13 @@ class StreamSourceTest(unittest.TestCase):
         source.end(path_8s)
         graph.end(30)
         self.assertEqual([(s.start_s, s.end_s, s.trim_s) for s in segments], [(0.0, 4.0, 0.0), (2.0, 8.0, 0.0)])
-        self.assertEqual([len(c.frames) for c in clips], [4, 6])
+        self.assertEqual([len(s.frames) for s in segments], [4, 6])
         graph.close()
 
     def test_fmp4_overlapping_windows_4s_fragments(self):
-        segments, clips = [], []
+        segments = []
         graph = Graph([detection_node(fps=1.0)])
         graph.subscribe(MediaSegment, segments.append)
-        graph.subscribe(VideoClip, clips.append)
         source = StreamSource(graph, buffered_s=0.0, batch_s=4.0, realtime_s=4.0, overlap_s=2.0, workdir=self.dir)
         # Two 4s fragments -> window 0: 0-4s (4s), window 1: 2-8s (6s with 2s trimmed from frag 0)
         path_4s = os.path.join(self.dir, "test4s.mp4")
@@ -223,7 +219,7 @@ class StreamSourceTest(unittest.TestCase):
         source.end(path_4s)
         graph.end(30)
         self.assertEqual([(s.start_s, s.end_s, s.trim_s) for s in segments], [(0.0, 4.0, 0.0), (2.0, 8.0, 2.0)])
-        self.assertEqual([len(c.frames) for c in clips], [4, 6])
+        self.assertEqual([len(s.frames) for s in segments], [4, 6])
         graph.close()
 
 

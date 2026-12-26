@@ -28,10 +28,10 @@ class IndexDetector(Detector):
     def __init__(self, hits):
         self.hits = set(hits)
 
-    def detect(self, clip, query):
-        p = 0.9 if clip.segment.index in self.hits else 0.1
+    def detect(self, seg, query):
+        p = 0.9 if seg.index in self.hits else 0.1
         return DetectionResult(p >= query.threshold, p, {query.targets[0]: p, "nothing": 1 - p}, list(query.targets), {},
-                         clip.duration_s)
+                         seg.duration_s)
 
 
 def collect(graph, data_type):
@@ -179,7 +179,7 @@ class ObjectNamesDetectionTest(unittest.TestCase):
             graph.push(MediaSegment(0, REALTIME, 0.0, 4.0, path=video))
             graph.close()
             self.assertTrue(out[0].detected)
-            self.assertGreater(len(out[0].clip.frames), 0)
+            self.assertGreater(len(out[0].segment.frames), 0)
             self.assertTrue(os.path.exists(video))
         finally:
             shutil.rmtree(d, ignore_errors=True)

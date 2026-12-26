@@ -52,14 +52,12 @@ Every built-in data type has a codec (`visionloop/transport/codec.py`):
 
 | type | sent as |
 |---|---|
-| `MediaSegment` | its metadata **and its media file** (base64). A segment cut by time out of a regular mp4 is re-encoded to just its part. The receiver writes it to a temporary file |
-| `VideoClip` | its frames as JPEG (base64), with their times |
-| `DetectionResult`, `VisionResult`, `ContextUpdate`, `Error` | their fields, and their `segment` rebuilt from its metadata (index, mode, start, end, timings), without the media; a `DetectionResult` arrives without its `clip` |
+| `MediaSegment` | sent as a **binary** frame (4-byte header length + JSON metadata header + raw media bytes, not base64). A segment cut by time out of a regular mp4 is re-encoded to just its part. The receiver writes it to a temporary file |
+| `DetectionResult`, `VisionResult`, `ContextUpdate`, `Error` | their fields, and their `segment` rebuilt from its metadata (index, mode, start, end, timings), without the media or frames |
 | `ToolRequest`, `ToolResponse`, `AgentResult`, `End` | their fields (`End` carries the name of the graph that ended) |
 
 So the split can happen anywhere in the graph:
 - send segments, and the server does everything;
-- send clips, and the server skips decoding;
 - send detections, and the camera keeps the video.
 
 Your own data types travel once registered:

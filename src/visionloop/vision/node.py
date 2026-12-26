@@ -70,7 +70,7 @@ class VisionNode(Node):
         self.throttle = throttle if throttle is not None else (SkipIfBusy() if skip_if_busy else None)
         self.skipped = 0
         self.overlap_s = max(0.0, float(overlap_s or 0.0))
-        self._previous = None   # the last DetectionResult with a clip, for the overlap
+        self._previous = None   # the last DetectionResult with decoded frames, for the overlap
 
     def setup(self):
         self.subscribe(DetectionResult, self.on_detection)
@@ -81,17 +81,13 @@ class VisionNode(Node):
 
     def on_detection(self, detection):
         previous = self._previous
-        if self.overlap_s and detection.clip is not None:
+        seg = detection.segment
+        if self.overlap_s and seg is not None and seg.frames:
             self._previous = detection
         if self.only_detected and not detection.detected:
             return
-        clip = detection.clip
-        if clip is None:
-            raise ValueError("VisionNode needs the DetectionResult's clip (the frames a DetectionNode decoded)")
-        seg = detection.segment or clip.segment
-        if seg is None:
-            raise ValueError("VisionNode needs the DetectionResult's segment")
-        detection.segment = seg
+        if seg is None or not seg.frames:
+            raise ValueError("VisionNode needs the DetectionResult's decoded MediaSegment (frames)")
         if self.throttle is not None and not self.throttle.acquire(seg):
             self.skipped += 1
             busy = self.throttle.blocked_by
@@ -102,16 +98,16 @@ class VisionNode(Node):
             log.warning("VisionNode skipped segment %s: %s", _segment_name(seg), why)
             return
         try:
-            frames, overlap = self._frames(clip, seg, previous)
+            frames, overlap = self._frames(seg, previous)
             frames = [f.copy() for f in frames]
             for f in frames:
                 f.thumbnail((self.max_px, self.max_px))
-            seconds = clip.duration_s + overlap
+            seconds = seg.duration_s + overlap
             fps = len(frames) / seconds if seconds > 0 else 1.0
             if overlap:
                 seg.timings["vision_overlap_s"] = round(overlap, 2)
             max_new = self.max_new_tokens
-            end = seg.end_s if seg.end_s is not None else seg.start_s + clip.duration_s
+            end = seg.end_s if seg.end_s is not None else seg.start_s + seg.duration_s
             segment = self.segment_template.format(start=fmt_time(max(0.0, seg.start_s - overlap)), end=fmt_time(end),
                                                    mode_hint=self.mode_hints.get(seg.mode, seg.mode))
             if isinstance(max_new, dict):
@@ -123,19 +119,19 @@ class VisionNode(Node):
             raise
         self.track(self._describe(detection, seg, frames, fps, self.system_prompt, prompt, max_new), detection)
 
-    def _frames(self, clip, seg, previous):
-        """(frames, overlap seconds): the clip's frames, after the previous segment's last
+    def _frames(self, seg, previous):
+        """(frames, overlap seconds): the segment's frames, after the previous segment's last
         `overlap_s` seconds when it ends where this one starts; at most `max_frames`, evenly spaced."""
         tail, overlap = [], 0.0
-        if self.overlap_s and previous is not None and previous.clip is not clip:
-            prev_seg, prev_clip = previous.segment or previous.clip.segment, previous.clip
+        if self.overlap_s and previous is not None and previous.segment is not seg:
+            prev_seg = previous.segment
             prev_end = None if prev_seg is None else (
-                prev_seg.end_s if prev_seg.end_s is not None else prev_seg.start_s + prev_clip.duration_s)
+                prev_seg.end_s if prev_seg.end_s is not None else prev_seg.start_s + prev_seg.duration_s)
             if prev_end is not None and 0 <= seg.start_s - prev_end <= OVERLAP_GAP_S:
-                cut = prev_clip.duration_s - self.overlap_s
-                tail = [f for f, t in zip(prev_clip.frames, prev_clip.times, strict=False) if t >= cut]
-                overlap = min(self.overlap_s, prev_clip.duration_s) if tail else 0.0
-        frames = tail + list(clip.frames)
+                cut = prev_seg.duration_s - self.overlap_s
+                tail = [f for f, t in zip(prev_seg.frames, prev_seg.times, strict=False) if t >= cut]
+                overlap = min(self.overlap_s, prev_seg.duration_s) if tail else 0.0
+        frames = tail + list(seg.frames)
         if len(frames) > self.max_frames:
             idx = [int((i + 0.5) * len(frames) / self.max_frames) for i in range(self.max_frames)]
             frames = [frames[i] for i in idx]

@@ -71,7 +71,7 @@ class LayaDetector(Detector):
             answers=answers,
             duration_s=clip.duration_s,
             frame_times_s=times,
-            segment=clip.segment,
+            segment=clip,
         )
         log.info("DetectionResult: %s (%.2fs)", result.summary(), time.monotonic() - started)
         return result

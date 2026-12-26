@@ -30,7 +30,7 @@ TransportNode (input) ─► DetectionNode ─► AgentNode ◄─ VisionNode
                                              answers at End where something was found
 ```
 
-- **Input:** the client sends every 4 s chunk over a WebSocket, and the server's `TransportNode` pushes each one into the graph as a `MediaSegment`.
+- **Input:** the client sends every chunk over a WebSocket, and the server's `TransportNode` pushes each one into the graph as a `MediaSegment`.
 - **Detection:** `DetectionNode` decodes each segment once and asks the detector about `--objects` (default `person`). The detector is `YoloDetector` by default: OpenCV, no GPU. `--detector laya` and `--detector openai` swap in the others.
 - **Vision:** `VisionNode` describes the windows where something was found, in the background: detection keeps going meanwhile, a window detected while a description is in progress is skipped (the server logs a warning), and `End` waits for the last description.
 - **Agent:** `AgentNode` keeps one line per window in its timeline, and when the client stops it answers with a summary. It has no tools.
@@ -96,7 +96,7 @@ The same pattern works for any setting a tool can change on another node, such a
 
 ## print_detections
 
-A detector and a node of your own, with no model or GPU needed. The **client** is the [default client](client.md) without detection, so it sends every 4 s chunk. The **server** decodes each chunk, checks whether the picture is mostly bright, and sends back one context line per chunk:
+A detector and a node of your own, with no model or GPU needed. The **client** is the [default client](client.md) without detection, so it sends every chunk. The **server** decodes each chunk, checks whether the picture is mostly bright, and sends back one context line per chunk:
 
 ```bash
 python examples/print_detections/server.py
@@ -112,7 +112,7 @@ server   context  <detection start="00:04" end="00:08" mode="realtime">nothing d
 
 The full loop, split between a camera and a GPU server:
 
-1. The **client** is the [default client](client.md). It runs YOLO on each 4 s chunk. When a person appears, it sends the 8 s before the person appeared, then the live video until no one has been seen for 15 s.
+1. The **client** is the [default client](client.md). It runs YOLO on each chunk. When a person appears, it sends the 8 s before the person appeared, then the live video until no one has been seen for 15 s.
 2. The **server** checks each chunk for a person with Laya, and describes what they do with Qwen (`HostedModel`).
 3. When the client stops, the same model decides whether to call a `send_alert` tool, which a `Notifier` throttles. The context lines, tool calls and answer go back to the client.
 

@@ -20,7 +20,7 @@ hide:
 
 ```python
 graph = Graph([
-    MediaSource(),                                      # the camera, in 4 s segments
+    MediaSource(),                                      # the camera, in chunks
     DetectionNode(["person"]),                          # cheap check on every segment
     VisionNode(vision_model, "Describe what happens."), # only where something was found
     AgentNode(llm, "You watch a camera. ..."),          # timeline, tools, the answer
@@ -72,7 +72,7 @@ graph = Graph([
 <figure class="vg-flow" markdown="0">
 <svg viewBox="0 0 1000 330" role="img" aria-labelledby="vg-flow-title vg-flow-desc" xmlns="http://www.w3.org/2000/svg">
   <title id="vg-flow-title">How a VisionLoop agent fits together</title>
-  <desc id="vg-flow-desc">A MediaSource cuts a camera or a file into 4 second segments, a DetectionNode checks every segment with a detector, a VisionNode describes only the segments where something was found with a vision model, and an AgentNode puts the detections and descriptions on its timeline and acts with tools, using an LLM.</desc>
+  <desc id="vg-flow-desc">A MediaSource cuts a camera or a file into segments, a DetectionNode checks every segment with a detector, a VisionNode describes only the segments where something was found with a vision model, and an AgentNode puts the observations on its timeline and acts with tools, using an LLM.</desc>
   <defs>
     <marker id="vg-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path class="vg-arrowhead" d="M0,0 L10,5 L0,10 z"/>
@@ -89,7 +89,7 @@ graph = Graph([
     <text class="vg-kicker" x="130.0" y="136">INPUT</text>
     <text class="vg-title" x="130.0" y="162">MediaSource</text>
     <text class="vg-sub" x="130.0" y="182">a camera or a file,</text>
-    <text class="vg-sub" x="130.0" y="197">in 4 s segments</text>
+    <text class="vg-sub" x="130.0" y="197">in chunks</text>
   </g>
   <g class="vg-node">
     <rect x="286" y="110" width="200" height="96" rx="14"/>
@@ -145,7 +145,7 @@ Asking a single vision-language model to watch every frame, remember what happen
 
     ---
 
-    Running a VLM on every 4 s chunk of an empty room wastes GPU and API budget. A `DetectionNode` (e.g. YOLO on CPU or a Raspberry Pi) checks every segment cheaply, and a `RingBuffer` holds media locally until something is detected. `VisionNode` only runs when something was found (`only_detected=True`).
+    Running a VLM on every chunk of an empty room wastes GPU and API budget. A `DetectionNode` (e.g. YOLO on CPU or a Raspberry Pi) checks every segment cheaply, and a `RingBuffer` holds media locally until something is detected. `VisionNode` only runs when something was found (`only_detected=True`).
 
 -   :material-speedometer:{ .lg } **Keep up with live video**
 

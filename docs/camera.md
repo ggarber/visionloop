@@ -10,7 +10,7 @@ Both sources push `MediaSegment`s. A [RingBuffer](stream.md#ringbuffer) can hold
 
 ## MediaSource
 
-`MediaSource(device=None, source=None, chunk_s=4.0, fps=15, max_width=1280, realtime=True, input_args=None, workdir=None)` is a node that records the **default camera** with ffmpeg. Each **chunk** of `chunk_s` seconds (**4 s by default**) is pushed into the graph as soon as it's complete, as a `MediaSegment` with mode `REALTIME`. Every chunk is a standalone MP4 (H.264, no audio) that starts with a keyframe.
+`MediaSource(device=None, source=None, chunk_s=4.0, fps=15, max_width=1280, realtime=True, input_args=None, workdir=None)` is a node that records the **default camera** with ffmpeg. Each **chunk** of `chunk_s` seconds (configurable, 4.0 by default) is pushed into the graph as soon as it's complete, as a `MediaSegment` with mode `REALTIME`. Every chunk is a standalone MP4 (H.264, no audio) that starts with a keyframe.
 
 ```python
 camera = MediaSource()

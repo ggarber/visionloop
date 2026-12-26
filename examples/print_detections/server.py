@@ -25,7 +25,7 @@ class BrightnessDetector(Detector):
         probs = {"bright": round(p, 4), "nothing": round(1 - p, 4)}
         return DetectionResult(detected=p >= query.threshold, probability=round(p, 4), label_probabilities=probs,
                          targets=list(query.targets), answers={}, duration_s=clip.duration_s,
-                         segment=clip.segment)
+                         segment=clip)
 
 
 class Timeline(Node):

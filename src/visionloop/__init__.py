@@ -15,7 +15,6 @@ from .data import (
     ReleasedSegment,
     ToolRequest,
     ToolResponse,
-    VideoClip,
     VisionResult,
     fmt_time,
 )
@@ -30,4 +29,4 @@ except PackageNotFoundError:   # running from a source tree that isn't installed
 
 __all__ = ["__version__", "BATCH", "REALTIME", "AgentResult", "Begin", "ContextUpdate", "DetectionResult", "End",
            "Error", "Event", "Graph", "MediaSegment", "Node", "ReleasedSegment", "ToolRequest", "ToolResponse",
-           "VideoClip", "VisionResult", "fmt_time"]
+           "VisionResult", "fmt_time"]

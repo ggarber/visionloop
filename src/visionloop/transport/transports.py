@@ -115,7 +115,8 @@ class WebSocketTransport(Transport):
         try:
             for raw in ws:
                 try:
-                    self._on_message(json.loads(raw))
+                    msg = bytes(raw) if isinstance(raw, (bytes, bytearray, memoryview)) else json.loads(raw)
+                    self._on_message(msg)
                 except Exception:
                     log.exception("TransportNode: could not handle a message")
         except ConnectionClosed:
@@ -123,7 +124,8 @@ class WebSocketTransport(Transport):
         self._finish()
 
     def send(self, message):
-        self._outbox.put(_dumps(message))
+        raw = bytes(message) if isinstance(message, (bytes, bytearray, memoryview)) else _dumps(message)
+        self._outbox.put(raw)
 
     def _send_loop(self):
         from websockets.exceptions import ConnectionClosed
@@ -173,13 +175,14 @@ class MemoryTransport(Transport):
                 if msg is None:
                     on_close()
                     return
-                on_message(json.loads(msg))
+                on_message(msg if isinstance(msg, bytes) else json.loads(msg))
 
         self._connected.set()
         threading.Thread(target=run, name="memory-transport", daemon=True).start()
 
     def send(self, message):
-        self.peer._inbox.put(_dumps(message))   # serialized, as on a real wire
+        raw = bytes(message) if isinstance(message, (bytes, bytearray, memoryview)) else _dumps(message)
+        self.peer._inbox.put(raw)   # serialized, as on a real wire
 
     def wait_connected(self, timeout=None):
         return self._connected.wait(timeout)

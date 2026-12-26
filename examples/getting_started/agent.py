@@ -34,7 +34,7 @@ class MotionDetector(Detector):
         return DetectionResult(detected=p >= query.threshold, probability=round(p, 4),
                          label_probabilities={"movement": round(p, 4), "nothing": round(1 - p, 4)},
                          targets=list(query.targets), answers={}, duration_s=clip.duration_s,
-                         segment=clip.segment)
+                         segment=clip)
 
 
 class RuleModel(Model):

@@ -104,7 +104,7 @@ class OpenAIDetector(Detector):
                                "s": seconds}},
             duration_s=clip.duration_s,
             frame_times_s=list(times),
-            segment=clip.segment,
+            segment=clip,
         )
         log.info("DetectionResult: %s (%.2fs)", result.summary(), seconds)
         return result

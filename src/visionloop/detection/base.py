@@ -26,8 +26,8 @@ class Detector:
     def prepare(self):
         """Downloads and loads the model now. Idempotent. No-op by default."""
 
-    def detect(self, clip, query):
-        """VideoClip, Query -> data.DetectionResult. Its `segment` may be left out (the built-in
-        detectors pass `clip.segment`): the DetectionNode always sets `segment` and `clip` to the
-        segment it decoded and its clip before publishing it."""
+    def detect(self, segment, query):
+        """MediaSegment, Query -> data.DetectionResult. Its `segment` may be left out (the built-in
+        detectors pass `segment`): the DetectionNode always sets `segment` to the segment it decoded
+        before publishing."""
         raise NotImplementedError

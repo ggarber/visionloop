@@ -127,4 +127,4 @@ class YoloDetector(Detector):
         probs["nothing"] = round(1 - p, 4)
         return DetectionResult(detected=p >= query.threshold, probability=round(p, 4), label_probabilities=probs,
                          targets=targets, answers={"boxes": boxes}, duration_s=clip.duration_s,
-                         frame_times_s=list(times), segment=clip.segment)
+                         frame_times_s=list(times), segment=clip)
