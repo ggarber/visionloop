@@ -6,6 +6,8 @@ hide:
 
 <div class="vg-hero" markdown>
 
+<span class="vg-eyebrow">Vision Agents · Pub/Sub Graph</span>
+
 # Vision<span class="vg-accent">Loop</span>
 
 <p class="vg-tagline">Agents that watch video. Detect what's in a stream, describe what happens, keep a running context and act with tools, as a small graph of nodes.</p>
@@ -132,6 +134,38 @@ graph = Graph([
 </figure>
 
 VisionLoop only moves events between nodes. It knows nothing about HTTP, sessions or where the media comes from: your app builds a graph, feeds it media, and subscribes to the data it cares about.
+
+## Why a loop instead of one VLM?
+
+Asking a single vision-language model to watch every frame, remember what happened earlier, and call tools doesn't hold up on live or long-running video. Splitting the work into a loop of small nodes solves four practical problems:
+
+<div class="grid cards" markdown>
+
+-   :material-cash-fast:{ .lg } **Cheap first**
+
+    ---
+
+    Running a VLM on every 4 s chunk of an empty room wastes GPU and API budget. A `DetectionNode` (e.g. YOLO on CPU or a Raspberry Pi) checks every segment cheaply, and a `RingBuffer` holds media locally until something is detected. `VisionNode` only runs when something was found (`only_detected=True`).
+
+-   :material-speedometer:{ .lg } **Keep up with live video**
+
+    ---
+
+    Describing a clip takes seconds of model time—often longer than a live segment lasts. `VisionNode` runs `model.describe` in the background (`node.track`) and skips new detections while busy (`skip_if_busy=True`), so detection and the timeline never stall.
+
+-   :material-timeline-clock-outline:{ .lg } **Context across time**
+
+    ---
+
+    A single VLM call only sees one short clip. `AgentNode` accumulates an ordered `<timeline>` across the whole stream, compacts older windows (`Context`), and recalls cross-session `Memory` before deciding what to do.
+
+-   :material-source-branch:{ .lg } **Tool loops & edge-to-cloud split**
+
+    ---
+
+    Separating detection, description, and planning lets `AgentNode` run multi-turn tool loops (`Notifier` alerts, dynamic tools, or updating `VisionNode.system_prompt` mid-stream) and split across machines via `TransportNode`—while still sharing one model (`HostedModel` or `OpenAIModel`) in one process.
+
+</div>
 
 ## Install
 
