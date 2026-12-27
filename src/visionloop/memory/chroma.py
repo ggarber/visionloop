@@ -6,19 +6,49 @@ downloaded once into ~/.cache/chroma): no server and no API key.
 """
 
 import threading
+import time
 import uuid
 
 from .base import Memory, MemoryItem
 
+_NS_KEY = "_namespace"
+_EXP_KEY = "_expires_at"
 
-def _clean(metadata):
+
+def _clean(metadata, *, namespace=None, ttl_s=None):
     """Chroma only stores str, int, float and bool values, and no empty dicts."""
     out = {}
     for k, v in (metadata or {}).items():
         if v is None:
             continue
         out[str(k)] = v if isinstance(v, (str, int, float, bool)) else str(v)
+    if namespace is not None:
+        out[_NS_KEY] = str(namespace)
+    if ttl_s is not None:
+        out[_EXP_KEY] = time.time() + float(ttl_s)
     return out or None
+
+
+def _strip_internal(metadata):
+    if not metadata:
+        return {}
+    return {k: v for k, v in metadata.items() if k not in (_NS_KEY, _EXP_KEY)}
+
+
+def _is_expired(metadata, now=None):
+    exp = (metadata or {}).get(_EXP_KEY)
+    if exp is None:
+        return False
+    return (now if now is not None else time.time()) >= float(exp)
+
+
+def _merge_where(where, namespace):
+    if namespace is None:
+        return where
+    ns_filter = {_NS_KEY: str(namespace)}
+    if not where:
+        return ns_filter
+    return {"$and": [where, ns_filter]}
 
 
 class ChromaMemory(Memory):
@@ -27,9 +57,9 @@ class ChromaMemory(Memory):
     folder can hold the memories of several agents. `embedding_function`: any Chroma embedding
     function (default: Chroma's own model). Thread-safe.
 
-    Building it opens nothing: `prepare()` opens the store and downloads (once) and loads the
-    embedding model; otherwise the first add or search does. A graph with an AgentNode that has
-    this memory prepares it when it is built."""
+    Supports `add` (with optional `id` for upsert, `namespace`, `ttl_s`), `get`, `update`,
+    `delete`, `search` (with `where` metadata filter, `min_score`, and `namespace`), and `clear`.
+    """
 
     def __init__(self, path=None, collection="visionloop", embedding_function=None):
         try:
@@ -91,25 +121,92 @@ class ChromaMemory(Memory):
         with self._lock:
             return self._open().count()
 
-    def add(self, text, metadata=None):
-        item_id = uuid.uuid4().hex
+    def add(self, text, metadata=None, *, id=None, namespace=None, ttl_s=None):
+        item_id = id or uuid.uuid4().hex
+        meta = _clean(metadata, namespace=namespace, ttl_s=ttl_s)
         with self._lock:
-            self._open().add(ids=[item_id], documents=[text], metadatas=[_clean(metadata)])
+            col = self._open()
+            if id is not None:
+                col.upsert(ids=[item_id], documents=[text], metadatas=[meta])
+            else:
+                col.add(ids=[item_id], documents=[text], metadatas=[meta])
         return item_id
 
-    def search(self, query, k=5):
+    def get(self, id, *, namespace=None):
+        with self._lock:
+            r = self._open().get(ids=[id], include=["documents", "metadatas"])
+        if not r["ids"]:
+            return None
+        meta = r["metadatas"][0] or {}
+        if namespace is not None and meta.get(_NS_KEY) != str(namespace):
+            return None
+        if _is_expired(meta):
+            self.delete(id)
+            return None
+        return MemoryItem(r["documents"][0], _strip_internal(meta), 1.0, r["ids"][0])
+
+    def update(self, id, text=None, metadata=None, *, namespace=None, ttl_s=None):
+        with self._lock:
+            existing = self.get(id, namespace=namespace)
+            if existing is None:
+                return False
+            new_text = existing.text if text is None else text
+            merged_meta = dict(existing.metadata)
+            if metadata is not None:
+                merged_meta.update(metadata)
+            meta = _clean(merged_meta, namespace=namespace, ttl_s=ttl_s)
+            self._open().update(ids=[id], documents=[new_text], metadatas=[meta])
+            return True
+
+    def delete(self, id, *, namespace=None):
+        with self._lock:
+            if namespace is not None:
+                existing = self.get(id, namespace=namespace)
+                if existing is None:
+                    return False
+            else:
+                r = self._open().get(ids=[id], include=[])
+                if not r["ids"]:
+                    return False
+            self._open().delete(ids=[id])
+            return True
+
+    def search(self, query, k=5, *, where=None, min_score=None, namespace=None):
+        if not query or k <= 0:
+            return []
+        merged_where = _merge_where(where, namespace)
         with self._lock:
             collection = self._open()
             n = min(k, collection.count())
-            if n <= 0 or not query:
+            if n <= 0:
                 return []
-            r = collection.query(query_texts=[query], n_results=n)
-        return [MemoryItem(text, metadata or {}, round(1.0 - distance, 4), item_id)
-                for item_id, text, metadata, distance in zip(r["ids"][0], r["documents"][0], r["metadatas"][0],
-                                                             r["distances"][0], strict=False)]
+            kwargs = {"query_texts": [query], "n_results": n}
+            if merged_where:
+                kwargs["where"] = merged_where
+            r = collection.query(**kwargs)
+        now = time.time()
+        out = []
+        expired_ids = []
+        for item_id, text, metadata, distance in zip(
+            r["ids"][0], r["documents"][0], r["metadatas"][0], r["distances"][0], strict=False
+        ):
+            if _is_expired(metadata, now):
+                expired_ids.append(item_id)
+                continue
+            score = round(1.0 - distance, 4)
+            if min_score is not None and score < min_score:
+                continue
+            out.append(MemoryItem(text, _strip_internal(metadata), score, item_id))
+        if expired_ids:
+            with self._lock:
+                self._open().delete(ids=expired_ids)
+        return out
 
-    def clear(self):
+    def clear(self, *, namespace=None):
         with self._lock:
             self._open()
-            self._client.delete_collection(self.name)
-            self._collection = self._get_collection()
+            if namespace is not None:
+                self._collection.delete(where={_NS_KEY: str(namespace)})
+            else:
+                self._client.delete_collection(self.name)
+                self._collection = self._get_collection()

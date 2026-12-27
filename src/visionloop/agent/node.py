@@ -1,14 +1,17 @@
 """The AgentNode: keeps the context of the stream and answers once it ends, calling tools."""
 
+import asyncio
+import inspect
 import json
 import logging
 import time
+import uuid
 from datetime import datetime, timezone
 
 from ..data import AgentResult, ContextUpdate, DetectionResult, End, Error, ToolRequest, ToolResponse, VisionResult
 from ..graph import Node, prepare
 from .context import Context, _escape
-from .tools import Tool, Toolset
+from .tools import Tool, ToolContext, ToolResult, Toolset
 
 log = logging.getLogger(__name__)
 
@@ -106,7 +109,7 @@ class AgentNode(Node):
     def __init__(self, model, system_prompt, *, events=(VisionResult,), prompt_template=None, toolset=None,
                  context=None, max_turns=4, max_new_tokens=300, thinking=None, require_detection=True,
                  error_text=error_text, memory=None, recall_k=5, memory_tools=True, remember_session=False,
-                 recall_chars=1500):
+                 recall_chars=1500, score_threshold=None, memory_namespace=None, phase=None, kv=None):
         self.events = tuple(events)
         unknown = [e for e in self.events if e not in EVENTS]
         if unknown or not self.events:
@@ -129,6 +132,10 @@ class AgentNode(Node):
         self.recall_k = recall_k
         self.remember_session = remember_session
         self.recall_chars = recall_chars
+        self.score_threshold = score_threshold
+        self.memory_namespace = memory_namespace
+        self.phase = phase
+        self.kv = kv
         self.recalled = []   # the MemoryItems put in the last prompt
         if memory is not None and memory_tools:
             for tool in self._memory_tools():
@@ -168,7 +175,7 @@ class AgentNode(Node):
             return
         result = await self.respond()
         if self.memory is not None and self.remember_session:
-            self._remember_session(result)
+            await asyncio.to_thread(self._remember_session, result)
         await self.publish(result)
 
     # -- memory ------------------------------------------------------------------
@@ -176,15 +183,33 @@ class AgentNode(Node):
     def _now():
         return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
+    def _memory_add(self, text, metadata):
+        sig = inspect.signature(self.memory.add)
+        if "namespace" in sig.parameters and self.memory_namespace is not None:
+            return self.memory.add(text, metadata, namespace=self.memory_namespace)
+        return self.memory.add(text, metadata)
+
+    def _memory_search(self, query, k):
+        sig = inspect.signature(self.memory.search)
+        kwargs = {}
+        if "min_score" in sig.parameters and self.score_threshold is not None:
+            kwargs["min_score"] = self.score_threshold
+        if "namespace" in sig.parameters and self.memory_namespace is not None:
+            kwargs["namespace"] = self.memory_namespace
+        items = self.memory.search(query, k, **kwargs)
+        if self.score_threshold is not None:
+            items = [i for i in items if i.score >= self.score_threshold]
+        return items
+
     def _memory_tools(self):
         def remember(args):
             text = str(args.get("text") or "").strip()
             if not text:
                 return {"error": "nothing to remember: pass text"}
-            return {"remembered": True, "id": self.memory.add(text, {"kind": "fact", "time": self._now()})}
+            return {"remembered": True, "id": self._memory_add(text, {"kind": "fact", "time": self._now()})}
 
         def recall(args):
-            items = self.memory.search(str(args.get("query") or ""), int(args.get("k") or self.recall_k))
+            items = self._memory_search(str(args.get("query") or ""), int(args.get("k") or self.recall_k))
             return {"memories": [{"text": i.text, "score": i.score, "time": i.metadata.get("time")} for i in items]}
 
         return [
@@ -201,9 +226,9 @@ class AgentNode(Node):
         self.recalled = []
         if self.memory is None or self.recall_k <= 0:
             return ""
-        query = self.context.text()[-self.recall_chars:]
+        query = self.context.plain_text()[-self.recall_chars:]
         try:
-            self.recalled = self.memory.search(query, self.recall_k) if query.strip() else []
+            self.recalled = self._memory_search(query, self.recall_k) if query.strip() else []
         except Exception:
             log.exception("Memory search failed; answering without memories")
         if not self.recalled:
@@ -217,10 +242,17 @@ class AgentNode(Node):
 
     def _user_prompt(self):
         memories = self._recall()
+        return self._format_user_prompt(memories)
+
+    def _format_user_prompt(self, memories):
         prompt = self.prompt_template.format(context=self.context.text(), memories=memories)
         if memories and "{memories}" not in self.prompt_template:
             prompt += "\n\n" + MEMORIES_INTRO + memories
         return prompt
+
+    async def _user_prompt_async(self):
+        memories = await asyncio.to_thread(self._recall)
+        return self._format_user_prompt(memories)
 
     def _remember_session(self, result):
         timeline = self.context.text()   # the summary of compacted windows, then the recent lines
@@ -228,7 +260,7 @@ class AgentNode(Node):
         if len(text) > 2000:
             text = text[:2000] + " ..."
         try:
-            self.memory.add(text, {"kind": "session", "time": self._now(), "graph": getattr(self.graph, "name", "")})
+            self._memory_add(text, {"kind": "session", "time": self._now(), "graph": getattr(self.graph, "name", "")})
         except Exception:
             log.exception("Could not remember the session")
 
@@ -241,8 +273,9 @@ class AgentNode(Node):
         """The tool loop (a coroutine, run on the graph's loop): each ToolRequest and ToolResponse
         is dispatched as it happens; returns the AgentResult."""
         started = time.monotonic()
+        user_prompt = await self._user_prompt_async()
         messages = [{"role": "system", "content": self.system_prompt},
-                    {"role": "user", "content": self._user_prompt()}]
+                    {"role": "user", "content": user_prompt}]
         calls = []
         done = set()  # (name, arguments) already run: small models tend to repeat a call every turn
         summary = ""
@@ -250,13 +283,16 @@ class AgentNode(Node):
         tokens = []
         transcript = self.transcript = [dict(m) for m in messages]
         for turn in range(self.max_turns):
-            schemas = self.tools.schemas()  # every turn: the set may have changed since the last one
+            schemas = self.tools.schemas(phase=self.phase)  # every turn: the set or phase may have changed
             content, tool_calls, stats = self.model.chat(messages, tools=schemas, max_new_tokens=self.max_new_tokens,
                                                        thinking=self.thinking)
             llm_s += stats["s"]
             tokens.append(stats)
+            call_ids = [tc.get("id") or ("call_" + uuid.uuid4().hex[:8]) for tc in tool_calls or ()]
             reply = {"role": "assistant", "turn": turn, "content": content, "stats": stats, "tool_calls": [
-                {"id": tc.get("id"), "name": tc["name"], "arguments": tc["arguments"]} for tc in tool_calls or ()]}
+                {"id": cid, "name": tc["name"], "arguments": tc["arguments"]}
+                for tc, cid in zip(tool_calls or (), call_ids, strict=True)
+            ]}
             transcript.append(reply)
             if not tool_calls:
                 summary = content
@@ -266,24 +302,51 @@ class AgentNode(Node):
                 summary = content or "Done: the last turn only repeated tool calls already made."
                 break
             messages.append({"role": "assistant", "content": content, "tool_calls": [
-                {"type": "function", "function": {"name": tc["name"], "arguments": tc["arguments"]}}
-                for tc in tool_calls
+                {"id": cid, "type": "function", "function": {"name": tc["name"], "arguments": tc["arguments"]}}
+                for tc, cid in zip(tool_calls, call_ids, strict=True)
             ]})
-            for tc in tool_calls:
+            pending_indices = []
+            coros = []
+            raw_results = [None] * len(tool_calls)
+            for idx, (tc, cid) in enumerate(zip(tool_calls, call_ids, strict=True)):
                 key = (tc["name"], json.dumps(tc["arguments"], sort_keys=True))
                 if key in done:  # don't run it twice (e.g. notify the same person again)
-                    result = {"skipped": "already called with these arguments"}
+                    raw_results[idx] = ("skipped", {"skipped": "already called with these arguments"})
                 else:
                     done.add(key)
-                    await self.publish(ToolRequest(tc["id"], tc["name"], tc["arguments"]))
-                    t0 = time.monotonic()
-                    result = self.tools.call(tc["name"], tc["arguments"])
-                    tool_s += time.monotonic() - t0
+                    await self.publish(ToolRequest(cid, tc["name"], tc["arguments"]))
+                    ctx = ToolContext(node=self, tool_call_id=cid, turn=turn)
+                    pending_indices.append(idx)
+                    coros.append(self.tools.acall(tc["name"], tc["arguments"], context=ctx))
+            if coros:
+                t0 = time.monotonic()
+                gathered = await asyncio.gather(*coros)
+                tool_s += time.monotonic() - t0
+                for idx, res in zip(pending_indices, gathered, strict=True):
+                    raw_results[idx] = ("ran", res)
+            continue_llm = False
+            for tc, cid, (kind, raw) in zip(tool_calls, call_ids, raw_results, strict=True):
+                if kind == "skipped":
+                    result = raw
+                    continue_llm = True
+                else:
+                    if isinstance(raw, ToolResult):
+                        result = raw.data
+                        wants_llm = bool(raw.run_llm)
+                    else:
+                        result = raw
+                        t = self.tools.get(tc["name"])
+                        wants_llm = not (t.silent if t is not None else False)
+                    if wants_llm:
+                        continue_llm = True
                     calls.append({"name": tc["name"], "arguments": tc["arguments"], "result": result})
-                    await self.publish(ToolResponse(tc["id"], tc["name"], tc["arguments"], result))
-                message = {"role": "tool", "content": json.dumps(result)}
+                    await self.publish(ToolResponse(cid, tc["name"], tc["arguments"], result))
+                message = {"role": "tool", "tool_call_id": cid, "name": tc["name"], "content": json.dumps(result)}
                 messages.append(message)
-                transcript.append(dict(message, turn=turn, tool_call_id=tc.get("id"), name=tc["name"]))
+                transcript.append(dict(message, turn=turn))
+            if pending_indices and not continue_llm:
+                summary = content
+                break
         else:
             summary = "Stopped after %d turns." % self.max_turns
 

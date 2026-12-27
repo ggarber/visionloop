@@ -24,7 +24,10 @@ version, one string per window, newline-separated), including those since folded
 and each compaction, in the order they happened.
 """
 
+import asyncio
+import html
 import logging
+import re
 import threading
 import time
 
@@ -48,10 +51,19 @@ def tag(kind, start_s, end_s, text, mode=None):
     return "<%s %s>%s</%s>" % (kind, attrs, _escape(text), kind)
 
 
+_TAG_RE = re.compile(r"<[^>]+>")
+
+
+def strip_tags(text):
+    """Strip XML tags and unescape entities so embeddings aren't diluted by tag syntax."""
+    return html.unescape(_TAG_RE.sub("", text))
+
+
 class Context:
-    def __init__(self, summarize=None, compact_at=30, keep_recent=10):
+    def __init__(self, summarize=None, compact_at=30, keep_recent=10, *, background_compact=False):
         """`summarize(previous_summary or None, [lines]) -> str` folds old lines into a summary;
-        without it the context is never compacted."""
+        without it the context is never compacted. Set `background_compact=True` to run
+        compaction in a daemon thread so `add()` never stalls the caller."""
         self._lines = {}   # window index -> its lines (one string, newline-separated), not summarized yet
         self._parts = {}   # window index -> {kind: text}
         self._spans = {}   # window index -> (start_s, end_s)
@@ -60,6 +72,7 @@ class Context:
         self.summarize = summarize
         self.compact_at = compact_at
         self.keep_recent = keep_recent
+        self.background_compact = background_compact
         self.summary = None        # text of the summary of the compacted windows, or None
         self.summary_span = None   # (start_s, end_s) of the media it covers
         self.compactions = []      # {"lines", "seconds", "error"} per compaction, for the timings
@@ -85,8 +98,15 @@ class Context:
             entry.update(start_s=segment.start_s, end_s=end_s, text=line)
             due = self.summarize is not None and len(self._lines) >= self.compact_at
         if due:
-            self.compact()
+            if self.background_compact:
+                threading.Thread(target=self.compact, daemon=True).start()
+            else:
+                self.compact()
         return line
+
+    async def acompact(self):
+        """Run `compact()` in a worker thread without blocking the event loop."""
+        await asyncio.to_thread(self.compact)
 
     def compact(self):
         """Folds all but the newest `keep_recent` lines into the summary. Runs on the calling
@@ -156,6 +176,10 @@ class Context:
 
     def text(self):
         return "\n".join(self.lines())
+
+    def plain_text(self):
+        """The context lines without XML tag markup, suitable for semantic search queries."""
+        return "\n".join(strip_tags(line) for line in self.lines())
 
     def __len__(self):
         """Windows not summarized yet, plus 1 for the summary."""

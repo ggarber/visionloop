@@ -6177,7 +6177,7 @@ wheels = [
 
 [[package]]
 name = "visionloop"
-version = "0.1.0"
+version = "0.3.0"
 source = { editable = "." }
 dependencies = [
     { name = "accelerate", version = "1.15.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
@@ -6191,6 +6191,7 @@ dependencies = [
     { name = "opencv-python-headless" },
     { name = "pillow", version = "12.3.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "pillow", version = "13.0.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "pydantic" },
     { name = "torch", version = "2.14.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "torchvision" },
@@ -6221,6 +6222,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=1.21" },
     { name = "opencv-python-headless", specifier = ">=4.5,<5" },
     { name = "pillow", specifier = ">=9.0" },
+    { name = "pydantic", specifier = ">=2.0" },
     { name = "torch", specifier = ">=2.4" },
     { name = "torchvision", specifier = ">=0.19" },
     { name = "transformers", specifier = ">=5.0" },

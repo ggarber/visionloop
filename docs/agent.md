@@ -11,7 +11,7 @@ alert = Tool("send_alert", "Notify the owner.", {"type": "object", "properties":
 AgentNode(HostedModel(), "You watch a camera. Call send_alert if a person is there.", toolset=[alert])
 ```
 
-`AgentNode(model, system_prompt, *, events=(VisionResult,), toolset=None, context=None, max_turns=4, max_new_tokens=300, thinking=None, require_detection=True, memory=None, recall_k=5, memory_tools=True, remember_session=False, recall_chars=1500, error_text=..., prompt_template=None)`
+`AgentNode(model, system_prompt, *, events=(VisionResult,), toolset=None, context=None, max_turns=4, max_new_tokens=300, thinking=None, require_detection=True, memory=None, recall_k=5, memory_tools=True, remember_session=False, recall_chars=1500, score_threshold=None, memory_namespace=None, phase=None, kv=None, error_text=..., prompt_template=None)`
 
 - **One prompt.** `system_prompt` is the only prompt you write: what the agent is for, what to do and when to call which tool. It follows Pipecat's approach to its LLM step: one system instruction, and the conversation comes from the context. The user message is built from the [context](#context): the timeline inside `<timeline>`, after a short description of the tags, then the [memories](memory.md) when memory is on:
 
@@ -24,8 +24,9 @@ AgentNode(HostedModel(), "You watch a camera. Call send_alert if a person is the
 - **`events`** says which results become context lines: `(VisionResult,)` by default, or `(VisionResult, DetectionResult)` to also add a `<detection>` line for every segment (what the detector found, also "nothing detected"), before its `<perception>` line. An AgentNode without a `VisionNode` needs `DetectionResult` in `events`, or its timeline stays empty. The default prompt template follows `events` (`PROMPT_TEMPLATE`, or `DETECTION_PROMPT_TEMPLATE` with detections). `<error>` lines are always added.
 - On **`End`** (published by the graph when the stream ends, see [Concepts](concepts.md#lifecycle)) it runs the **tool loop** once:
     1. The system message (the system prompt) and the user message (the timeline) go to `model.chat(...)`.
-    2. Each tool call is published as `ToolRequest`, run, and published as `ToolResponse`; the result goes back to the model.
-    3. This repeats for up to `max_turns`. The final answer is published as a `AgentResult` with its tool calls and stats.
+    2. Each tool call is published as `ToolRequest`, run concurrently with `asyncio.gather` (supporting sync and `async` tools, plus `timeout_secs`), and published as `ToolResponse`; the result goes back to the model with matching `tool_call_id`s.
+    3. If all executed tools in a turn are silent (`Tool(..., silent=True)` or returning `ToolResult(data, run_llm=False)`), the loop stops without an extra LLM turn.
+    4. Otherwise this repeats for up to `max_turns`. The final answer is published as a `AgentResult` with its tool calls and stats.
 - A call already made with the same arguments isn't run again. Small models tend to repeat a call every turn.
 - With `require_detection` (the default), it only answers when some segment had a detection: a `DetectionResult` with `detected`, or, without `DetectionResult` in `events`, a `VisionResult` (whose `detection`, if any, was `detected`).
 - `thinking` is passed to the model on every turn (`None`: the model's default).
@@ -36,7 +37,7 @@ AgentNode(HostedModel(), "You watch a camera. Call send_alert if a person is the
 
 ## Context
 
-`Context(summarize=None, compact_at=30, keep_recent=10)` is what the segments of a stream produced, as lines of text in media-time order. Each window gets one line per kind of observation, marked with an XML tag that carries its time range (mm:ss into the stream) and mode. The tags let the model tell what the detector found from what the vision model described:
+`Context(summarize=None, compact_at=30, keep_recent=10, *, background_compact=False)` is what the segments of a stream produced, as lines of text in media-time order. Each window gets one line per kind of observation, marked with an XML tag that carries its time range (mm:ss into the stream) and mode. The tags let the model tell what the detector found from what the vision model described:
 
 ```
 <detection start="00:00" end="00:10" mode="batch">person (p=0.93)</detection>
@@ -56,7 +57,7 @@ AgentNode(HostedModel(), "You watch a camera. Call send_alert if a person is the
 <summary start="00:00" end="01:20">One adult in a purple hoodie sat at the table the whole time ...</summary>
 ```
 
-`llm_summarizer(model, system_prompt, max_new_tokens=200)` builds that function from a [model](models.md) (one short `generate` call, thinking off), usually the AgentNode's own. If a summary fails, the lines are kept and the next segment retries; nothing is lost.
+`llm_summarizer(model, system_prompt, max_new_tokens=200)` builds that function from a [model](models.md) (one short `generate` call, thinking off), usually the AgentNode's own. If a summary fails, the lines are kept and the next segment retries; nothing is lost. Pass `background_compact=True` to run compaction in a daemon thread so `add()` never stalls the caller (or `await context.acompact()`). `context.plain_text()` returns the lines with XML tags stripped.
 
 ### Transcript and history
 
@@ -84,10 +85,16 @@ for e in node.context.history():
 
 ## Tools
 
-A tool is a function the model can call with JSON arguments.
+A tool is a function (sync or `async`) the model can call with JSON arguments. Use `@tool` to derive the JSON Schema from type hints and docstrings and validate arguments with Pydantic, or `Tool(...)` directly for dynamic/remote tools:
 
 ```python
-from visionloop.agent import Tool
+from typing import Annotated
+from visionloop.agent import Tool, ToolContext, ToolResult, tool
+
+@tool(timeout_secs=5.0, phases=("acting",))
+async def send_alert(message: Annotated[str, "Alert text"], ctx: ToolContext):
+    """Notify the owner about something that needs attention."""
+    return ToolResult({"sent": True, "turn": ctx.turn}, run_llm=False)
 
 alert = Tool(
     name="send_alert",
@@ -99,7 +106,11 @@ alert = Tool(
 )
 ```
 
-If `fn` raises, the model gets `{"error": "..."}` and can react to it.
+- **Hidden context (`ToolContext`):** a parameter annotated `ToolContext` (or a second positional parameter on `Tool(..., fn)`) is injected at runtime (`ctx.node`, `ctx.tool_call_id`, `ctx.turn`, `ctx.state`) and excluded from `Tool.schema()`.
+- **Silent / terminal tools:** set `silent=True` on `@tool` / `Tool`, or return `ToolResult(data, run_llm=False)` to skip the follow-up LLM turn.
+- **Phases:** set `phases=("acting",)` on tools and `node.phase = "observing"` (or `"acting"`) on `AgentNode`. `Toolset.schemas(phase=node.phase)` filters the tools offered on each turn.
+
+If `fn` raises or times out (`timeout_secs`), the model gets `{"error": "..."}` and can react to it.
 
 ### Giving tools to the node
 

@@ -14,10 +14,12 @@ class MemoryItem:
 class Memory:
     """What an agent remembers across sessions: texts it can search by meaning.
 
-    `add(text, metadata=None) -> id` stores a text; `search(query, k=5) -> [MemoryItem]` returns the
-    `k` most relevant, best first; `clear()` forgets everything. Metadata values are strings,
-    numbers or booleans. Implementations: ChromaMemory (in-process Chroma), or your own over any
-    store (Qdrant, LanceDB, pgvector, a plain list...).
+    `add(text, metadata=None, *, id=None, namespace=None, ttl_s=None) -> id` stores or upserts a
+    text; `search(query, k=5, *, where=None, min_score=None, namespace=None) -> [MemoryItem]`
+    returns the `k` most relevant, best first; `get(id)`, `update(id, ...)`, `delete(id)` manage
+    individual items; `clear()` forgets everything. Metadata values are strings, numbers or
+    booleans. Implementations: ChromaMemory (in-process Chroma), or your own over any store
+    (Qdrant, LanceDB, pgvector, a plain list...).
 
     Loading: the constructor only stores configuration. `prepare()` opens the store and downloads
     and loads its embedding model now (the AgentNode calls it when its graph is built); otherwise
@@ -26,11 +28,20 @@ class Memory:
     def prepare(self):
         """Opens the store and loads what it needs, now. Idempotent. No-op by default."""
 
-    def add(self, text, metadata=None):
+    def add(self, text, metadata=None, *, id=None, namespace=None, ttl_s=None):
         raise NotImplementedError
 
-    def search(self, query, k=5):
+    def get(self, id, *, namespace=None):
         raise NotImplementedError
 
-    def clear(self):
+    def update(self, id, text=None, metadata=None, *, namespace=None, ttl_s=None):
+        raise NotImplementedError
+
+    def delete(self, id, *, namespace=None):
+        raise NotImplementedError
+
+    def search(self, query, k=5, *, where=None, min_score=None, namespace=None):
+        raise NotImplementedError
+
+    def clear(self, *, namespace=None):
         raise NotImplementedError

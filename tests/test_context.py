@@ -1,5 +1,6 @@
 """Context: tagged lines per window (detection, perception, ...), and compaction into a running summary."""
 
+import time
 import unittest
 
 from visionloop import MediaSegment
@@ -82,6 +83,33 @@ class ContextTest(unittest.TestCase):
         self.assertEqual(c.compactions[0]["error"], "RuntimeError: model down")
         failed = [e for e in c.history() if e["type"] == "compaction"]
         self.assertEqual((failed[0]["summary"], failed[0]["error"]), (None, "RuntimeError: model down"))
+
+    def test_plain_text_strips_xml_tags(self):
+        c = Context()
+        c.add(seg(0), "person (p=0.90)", "detection")
+        c.add(seg(0), "A <bold> & clear view.", "perception")
+        self.assertEqual(c.plain_text(), "person (p=0.90)\nA <bold> & clear view.")
+
+    def test_background_compact_does_not_block_add(self):
+        import threading
+
+        gate = threading.Event()
+
+        def slow_summarize(previous, lines):
+            gate.wait(2.0)
+            return "bg summary"
+
+        c = Context(slow_summarize, compact_at=2, keep_recent=1, background_compact=True)
+        t0 = time.monotonic()
+        c.add(seg(0), "line 0")
+        c.add(seg(1), "line 1")
+        self.assertLess(time.monotonic() - t0, 0.2)
+        gate.set()
+        for _ in range(50):
+            if c.summary == "bg summary":
+                break
+            time.sleep(0.01)
+        self.assertEqual(c.summary, "bg summary")
 
 
 if __name__ == "__main__":

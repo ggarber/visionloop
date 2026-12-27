@@ -1,10 +1,14 @@
 """The AgentNode: one context line per segment, and the tool loop at the end of the stream."""
 
+import asyncio
 import threading
+import time
 import unittest
+from typing import Annotated
 
 from visionloop import AgentResult, DetectionResult, Graph, MediaSegment, ToolResponse, VisionResult
-from visionloop.agent import AgentNode, Tool, Toolset
+from visionloop.agent import AgentNode, Tool, ToolContext, ToolResult, Toolset
+from visionloop.agent import tool as tool_decorator
 from visionloop.agent.node import DETECTION_PROMPT_TEMPLATE, EVENTS, PROMPT_TEMPLATE
 from visionloop.data import ContextUpdate
 from visionloop.models import parse_tool_calls
@@ -274,3 +278,176 @@ class RunOnTest(unittest.TestCase):
 
         self.assertEqual(own_turn("Nothing to do: no shoes were left out."), "Nothing to do: no shoes were left out.")
         self.assertEqual(own_turn("Done.<|im_end|>\n<|im_start|>user\nmore"), "Done.")
+
+
+class UpgradedToolsTest(unittest.TestCase):
+    def _run_node(self, node):
+        g = Graph([node])
+        out = []
+        g.subscribe(AgentResult, out.append)
+        seg = MediaSegment(0, "batch", 0.0, 10.0)
+        d = detection(seg)
+        g.push(d)
+        g.push(VisionResult("A man waves.", seg, d))
+        g.close(5)
+        return out[-1]
+
+    def test_async_parallel_and_timeout_tools(self):
+        async def slow_ok(args):
+            await asyncio.sleep(0.05)
+            return {"ok": args["v"]}
+
+        async def too_slow(args):
+            await asyncio.sleep(0.5)
+            return {"ok": True}
+
+        t1 = Tool("a", "A", {"type": "object"}, slow_ok)
+        t2 = Tool("b", "B", {"type": "object"}, slow_ok)
+        t3 = Tool("c", "C", {"type": "object"}, too_slow, timeout_secs=0.05)
+        llm = FakeModel([
+            ("", [
+                {"id": "c1", "name": "a", "arguments": {"v": 1}},
+                {"id": "c2", "name": "b", "arguments": {"v": 2}},
+                {"id": "c3", "name": "c", "arguments": {}},
+            ]),
+            ("Done.", []),
+        ])
+        node = AgentNode(llm, "s", toolset=[t1, t2, t3])
+        t0 = time.monotonic()
+        res = self._run_node(node)
+        elapsed = time.monotonic() - t0
+        self.assertLess(elapsed, 0.35)
+        self.assertEqual(res.tool_calls[0]["result"], {"ok": 1})
+        self.assertEqual(res.tool_calls[1]["result"], {"ok": 2})
+        self.assertIn("timed out", res.tool_calls[2]["result"]["error"])
+
+    def test_tool_call_ids_in_messages_and_auto_generated(self):
+        t = Tool("ping", "Ping", {"type": "object"}, lambda a: {"pong": True})
+        llm = FakeModel([
+            ("", [{"name": "ping", "arguments": {}}]),
+            ("Ok.", []),
+        ])
+        node = AgentNode(llm, "s", toolset=[t])
+        self._run_node(node)
+        assistant_msg = llm.prompts[1][2]
+        tool_msg = llm.prompts[1][3]
+        cid = assistant_msg["tool_calls"][0]["id"]
+        self.assertTrue(cid.startswith("call_"))
+        self.assertEqual(tool_msg["role"], "tool")
+        self.assertEqual(tool_msg["tool_call_id"], cid)
+        self.assertEqual(tool_msg["name"], "ping")
+
+    def test_decorator_schema_validation_and_hidden_context(self):
+        seen_ctx = []
+
+        @tool_decorator(phases=("observing",))
+        def mark_event(label: Annotated[str, "Event label"], ctx: ToolContext, count: int = 1):
+            """Record an event.
+
+            Args:
+                count: How many times.
+            """
+            seen_ctx.append((ctx.node is not None, ctx.turn, label, count))
+            return {"marked": label, "count": count}
+
+        schema = mark_event.schema()["function"]
+        self.assertEqual(schema["name"], "mark_event")
+        self.assertEqual(schema["description"], "Record an event.")
+        self.assertNotIn("ctx", schema["parameters"]["properties"])
+        self.assertEqual(schema["parameters"]["required"], ["label"])
+        self.assertEqual(schema["parameters"]["properties"]["count"]["description"], "How many times.")
+
+        ts = Toolset([mark_event])
+        err = ts.call("mark_event", {"label": "person", "count": "not_an_int"})
+        self.assertIn("error", err)
+
+        llm = FakeModel([
+            ("", [{"id": "1", "name": "mark_event", "arguments": {"label": "person", "count": 2}}]),
+            ("Done.", []),
+        ])
+        node = AgentNode(llm, "s", toolset=ts, phase="observing")
+        self._run_node(node)
+        self.assertEqual(seen_ctx, [(True, 0, "person", 2)])
+
+    def test_silent_tools_stop_loop_without_extra_llm_turn(self):
+        @tool_decorator(silent=True)
+        def no_action(reason: str):
+            """Do nothing."""
+            return {"reason": reason}
+
+        llm = FakeModel([
+            ("Nothing important.", [{"id": "1", "name": "no_action", "arguments": {"reason": "quiet"}}]),
+            ("Should not be called", []),
+        ])
+        node = AgentNode(llm, "s", toolset=[no_action])
+        res = self._run_node(node)
+        self.assertEqual(len(llm.prompts), 1)
+        self.assertEqual(res.text, "Nothing important.")
+        self.assertEqual(res.tool_calls[0]["result"], {"reason": "quiet"})
+
+    def test_tool_result_run_llm_false_and_mixed_turn(self):
+        def dynamic_silent(args):
+            return ToolResult({"saved": True}, run_llm=False)
+
+        def loud(args):
+            return {"loud": True}
+
+        llm1 = FakeModel([
+            ("Saved.", [{"id": "1", "name": "save", "arguments": {}}]),
+            ("Should not run", []),
+        ])
+        res1 = self._run_node(AgentNode(llm1, "s", toolset=[Tool("save", "Save", {"type": "object"}, dynamic_silent)]))
+        self.assertEqual(len(llm1.prompts), 1)
+        self.assertEqual(res1.tool_calls[0]["result"], {"saved": True})
+
+        llm2 = FakeModel([
+            ("", [{"id": "1", "name": "save", "arguments": {}}, {"id": "2", "name": "loud", "arguments": {}}]),
+            ("Final.", []),
+        ])
+        res2 = self._run_node(AgentNode(llm2, "s", toolset=[
+            Tool("save", "Save", {"type": "object"}, dynamic_silent),
+            Tool("loud", "Loud", {"type": "object"}, loud),
+        ]))
+        self.assertEqual(len(llm2.prompts), 2)
+        self.assertEqual(res2.text, "Final.")
+
+    def test_phase_scoped_toolsets(self):
+        @tool_decorator(phases=("observing",))
+        def start_alert(ctx: ToolContext):
+            """Enter acting phase."""
+            ctx.node.phase = "acting"
+            return {"phase": "acting"}
+
+        @tool_decorator(phases=("acting",))
+        def send_alert():
+            """Send alert."""
+            return {"sent": True}
+
+        @tool_decorator
+        def always():
+            """Always available."""
+            return {"ok": True}
+
+        offered = []
+
+        class PhaseModel:
+            def __init__(self, replies):
+                self.replies = list(replies)
+
+            def chat(self, messages, tools=None, **kw):
+                offered.append(sorted(t["function"]["name"] for t in tools or []))
+                c, tc = self.replies.pop(0)
+                return c, tc, {"s": 0.0}
+
+        llm = PhaseModel([
+            ("", [{"id": "1", "name": "start_alert", "arguments": {}}]),
+            ("", [{"id": "2", "name": "send_alert", "arguments": {}}]),
+            ("Done.", []),
+        ])
+        node = AgentNode(llm, "s", toolset=[start_alert, send_alert, always], phase="observing")
+        self._run_node(node)
+        self.assertEqual(offered, [
+            ["always", "start_alert"],
+            ["always", "send_alert"],
+            ["always", "send_alert"],
+        ])
