@@ -4,12 +4,13 @@ downloads Chroma's embedding model once)."""
 
 import shutil
 import tempfile
+import time
 import unittest
 
 from visionloop import AgentResult, DetectionResult, Graph, MediaSegment
 from visionloop.agent import AgentNode, Tool
 from visionloop.agent.node import EVENTS
-from visionloop.memory import Memory, MemoryItem
+from visionloop.memory import KVStore, Memory, MemoryItem
 
 try:
     import chromadb  # noqa: F401
@@ -135,6 +136,49 @@ class AgentMemoryTest(unittest.TestCase):
         self.assertEqual(result.text, "ok")
         self.assertNotIn("<memories>", model.prompts[0][1]["content"])
 
+    def test_recall_query_strips_xml_and_respects_score_threshold(self):
+        memory = ListMemory([
+            "The person who visits daily is the postman.",
+            "Unrelated fact about weather.",
+        ])
+        model = ScriptedModel([("ok", [])])
+        node = AgentNode(model, "system", events=EVENTS, memory=memory, score_threshold=1.0)
+        run(node)
+        self.assertNotIn("<detection", memory.queries[0])
+        self.assertIn("person (p=0.90)", memory.queries[0])
+        self.assertEqual([i.text for i in node.recalled], ["The person who visits daily is the postman."])
+
+
+class KVStoreTest(unittest.TestCase):
+    def test_crud_namespaces_ttl_persistence_and_compact(self):
+        d = tempfile.mkdtemp()
+        try:
+            path = d + "/kv.json"
+            kv = KVStore(path=path)
+            kv.set("door", "front", namespace="cam1")
+            kv.set("door", "back", namespace="cam2")
+            kv.set("temp", "gone", namespace="cam1", ttl_s=0.05)
+            self.assertEqual(kv.get("door", namespace="cam1"), "front")
+            self.assertEqual(kv.get("door", namespace="cam2"), "back")
+            time.sleep(0.08)
+            self.assertIsNone(kv.get("temp", namespace="cam1"))
+            self.assertTrue(kv.delete("door", namespace="cam2"))
+            self.assertFalse(kv.delete("door", namespace="cam2"))
+
+            kv.set("k1", "v1", namespace="learn")
+            kv.set("k2", "v2", namespace="learn")
+            kv.set("k3", "v3", namespace="learn")
+            compacted = kv.compact(lambda items: {"summary": ", ".join(sorted(items.values()))},
+                                   namespace="learn", max_items=2)
+            self.assertTrue(compacted)
+            self.assertEqual(kv.items(namespace="learn"), {"summary": "v1, v2, v3"})
+
+            reloaded = KVStore(path=path)
+            self.assertEqual(reloaded.get("door", namespace="cam1"), "front")
+            self.assertEqual(reloaded.items(namespace="learn"), {"summary": "v1, v2, v3"})
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
 
 @unittest.skipUnless(HAVE_CHROMA, 'needs chromadb')
 class ChromaMemoryTest(unittest.TestCase):
@@ -174,6 +218,30 @@ class ChromaMemoryTest(unittest.TestCase):
         model = ScriptedModel([("The postman.", [])])
         run(AgentNode(model, "system", events=EVENTS, memory=memory, memory_tools=False))
         self.assertIn("postman", model.prompts[0][1]["content"])
+
+    def test_get_update_delete_where_min_score_namespace_and_ttl(self):
+        from visionloop.memory import ChromaMemory
+
+        memory = ChromaMemory(self.dir, collection="test-crud")
+        id1 = memory.add("A red car parked outside.", {"kind": "fact"}, id="car-1", namespace="cam1")
+        memory.add("A blue bike near the gate.", {"kind": "session"}, namespace="cam1")
+        memory.add("A red car in the garage.", {"kind": "fact"}, namespace="cam2")
+        eph_id = memory.add("Ephemeral note.", {"kind": "fact"}, namespace="cam1", ttl_s=0.05)
+
+        self.assertEqual(memory.get(id1, namespace="cam1").text, "A red car parked outside.")
+        self.assertIsNone(memory.get(id1, namespace="cam2"))
+        self.assertTrue(memory.update(id1, text="A green car parked outside.", metadata={"color": "green"},
+                                      namespace="cam1"))
+        self.assertEqual(memory.get(id1, namespace="cam1").metadata["color"], "green")
+
+        hits = memory.search("car", k=5, where={"kind": "fact"}, namespace="cam1")
+        self.assertEqual([h.id for h in hits], [id1])
+        self.assertEqual(memory.search("car", k=5, min_score=0.9999, namespace="cam1"), [])
+
+        time.sleep(0.08)
+        self.assertNotIn(eph_id, [h.id for h in memory.search("Ephemeral", k=5, namespace="cam1")])
+        self.assertTrue(memory.delete(id1, namespace="cam1"))
+        self.assertIsNone(memory.get(id1, namespace="cam1"))
 
 
 if __name__ == "__main__":

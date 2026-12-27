@@ -6,6 +6,20 @@ All notable changes to visionloop (`pip install visionloop`). The format follows
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-27
+
+### Added
+- `Tool` / `Toolset` upgrades: async tool functions (`async def`), parallel execution via `asyncio.gather` in `AgentNode.respond()`, optional `timeout_secs`, hidden `ToolContext` injection, `@tool` decorator with Pydantic validation and auto-generated JSON Schema, `silent=True` / `ToolResult(data, run_llm=False)` to skip follow-up LLM turns, and phase-scoped toolsets (`Tool(..., phases=...)`, `AgentNode(..., phase=...)`).
+- `Memory` & `ChromaMemory`: `get`, `update`, `delete`, upsert (`id=`), `where` metadata filters, `min_score`, `namespace`, and `ttl_s` expiration.
+- `KVStore`: thread-safe, namespaced key-value / procedural store with TTL, optional JSON persistence, and `compact()`.
+- `AgentNode`: `score_threshold` and `memory_namespace` for recall, XML-stripped recall queries via `Context.plain_text()`, non-blocking recall/session-save via `asyncio.to_thread`, and `Context(..., background_compact=True)` / `acompact()`.
+
+### Fixed
+- `AgentNode.respond()` now includes `id` on assistant `tool_calls` and `tool_call_id` + `name` on `role: "tool"` messages sent to the model.
+
+### Changed
+- **Breaking:** removed `VideoClip` and send `MediaSegment` as binary over `WebSocketTransport` (#11), with automatic reconnect (#12).
+
 ## 0.2.0 - 2026-12-26
 
 ### Added

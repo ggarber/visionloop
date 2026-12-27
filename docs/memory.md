@@ -24,9 +24,9 @@ agent = AgentNode(model, "You watch the front door.",
                   memory=memory, recall_k=5, memory_tools=True, remember_session=True)
 ```
 
-`AgentNode(model, ..., memory=None, recall_k=5, memory_tools=True, remember_session=False, recall_chars=1500)`:
+`AgentNode(model, ..., memory=None, recall_k=5, memory_tools=True, remember_session=False, recall_chars=1500, score_threshold=None, memory_namespace=None, kv=None)`:
 
-- **Recall.** On `End`, before the tool loop, the node searches the memory with the timeline (its last `recall_chars` characters: the newest lines, or the whole timeline when it's short) and puts the `recall_k` best items in the user message, after the timeline, in the same tagged format (the system prompt stays the one prompt you wrote):
+- **Recall.** On `End`, before the tool loop, the node searches the memory off the event loop (`asyncio.to_thread`) using `context.plain_text()[-recall_chars:]` (with XML tags stripped so tag syntax doesn't dilute embeddings), filters out items below `score_threshold` (if set), and puts up to `recall_k` items in the user message, after the timeline, in the same tagged format (the system prompt stays the one prompt you wrote):
 
     ```
     Timeline of the video, in time order. Each time window has a <detection> line (...)
@@ -59,14 +59,21 @@ agent = AgentNode(model, "You watch the front door.",
 
 ### The Memory interface
 
-Any store works if it implements three methods, from `visionloop.memory.Memory`:
+Any store works if it implements `visionloop.memory.Memory`:
 
 | method | does |
 |---|---|
-| `add(text, metadata=None) -> id` | stores a text; metadata values are strings, numbers or booleans |
-| `search(query, k=5) -> [MemoryItem]` | the `k` most relevant items, best first: `MemoryItem(text, metadata, score, id)` |
-| `clear()` | forgets everything |
+| `add(text, metadata=None, *, id=None, namespace=None, ttl_s=None) -> id` | stores or upserts a text; metadata values are strings, numbers or booleans |
+| `get(id, *, namespace=None) -> MemoryItem | None` | fetches an item by id |
+| `update(id, text=None, metadata=None, *, namespace=None, ttl_s=None) -> bool` | updates text and/or metadata in place |
+| `delete(id, *, namespace=None) -> bool` | removes an item by id |
+| `search(query, k=5, *, where=None, min_score=None, namespace=None) -> [MemoryItem]` | the `k` most relevant items, best first: `MemoryItem(text, metadata, score, id)` |
+| `clear(*, namespace=None)` | forgets everything (or one namespace) |
 | `prepare()` | optional: opens the store and loads what it needs now (no-op by default); the `AgentNode` calls it when its graph is built |
+
+### KVStore (key-value & procedural learnings)
+
+`visionloop.memory.KVStore(path=None)` is a thread-safe, namespaced key-value store with optional TTL (`ttl_s`), atomic JSON file persistence (`path`), and `compact(summarize_fn, *, namespace="default", max_items=20)` for bounded procedural learnings.
 
 Qdrant, LanceDB, pgvector or a hosted service can sit behind it. The smallest one, with no embeddings at all:
 
