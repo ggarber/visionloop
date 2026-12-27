@@ -54,9 +54,12 @@ class YoloDetector(Detector):
             import cv2  # noqa: F401
             import numpy  # noqa: F401
         except ImportError as e:
-            raise ImportError('YoloDetector needs OpenCV: pip install opencv-python-headless') from e
-        self.files = {"cfg": cfg or YOLOV4_TINY["cfg"], "weights": weights or YOLOV4_TINY["weights"],
-                      "names": names or YOLOV4_TINY["names"]}
+            raise ImportError("YoloDetector needs OpenCV: pip install opencv-python-headless") from e
+        self.files = {
+            "cfg": cfg or YOLOV4_TINY["cfg"],
+            "weights": weights or YOLOV4_TINY["weights"],
+            "names": names or YOLOV4_TINY["names"],
+        }
         self.input_size = input_size
         self.min_confidence = min_confidence
         self.nms = nms
@@ -125,6 +128,13 @@ class YoloDetector(Detector):
         p = max(best.values(), default=0.0)
         probs = {k: round(v, 4) for k, v in best.items()}
         probs["nothing"] = round(1 - p, 4)
-        return DetectionResult(detected=p >= query.threshold, probability=round(p, 4), label_probabilities=probs,
-                         targets=targets, answers={"boxes": boxes}, duration_s=clip.duration_s,
-                         frame_times_s=list(times), segment=clip)
+        return DetectionResult(
+            detected=p >= query.threshold,
+            probability=round(p, 4),
+            label_probabilities=probs,
+            targets=targets,
+            answers={"boxes": boxes},
+            duration_s=clip.duration_s,
+            frame_times_s=list(times),
+            segment=clip,
+        )

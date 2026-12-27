@@ -35,13 +35,20 @@ class MotionDetector(Detector):
     """P(movement) from how much consecutive frames differ: no model needed."""
 
     def detect(self, clip, query):
-        diffs = [ImageStat.Stat(ImageChops.difference(a.convert("L"), b.convert("L"))).mean[0] / 255
-                 for a, b in zip(clip.frames, clip.frames[1:], strict=False)]
+        diffs = [
+            ImageStat.Stat(ImageChops.difference(a.convert("L"), b.convert("L"))).mean[0] / 255
+            for a, b in zip(clip.frames, clip.frames[1:], strict=False)
+        ]
         p = min(1.0, 10 * max(diffs, default=0.0))
-        return DetectionResult(detected=p >= query.threshold, probability=round(p, 4),
-                         label_probabilities={"movement": round(p, 4), "nothing": round(1 - p, 4)},
-                         targets=list(query.targets), answers={}, duration_s=clip.duration_s,
-                         segment=clip)
+        return DetectionResult(
+            detected=p >= query.threshold,
+            probability=round(p, 4),
+            label_probabilities={"movement": round(p, 4), "nothing": round(1 - p, 4)},
+            targets=list(query.targets),
+            answers={},
+            duration_s=clip.duration_s,
+            segment=clip,
+        )
 
 
 class RulesModel(Model):
@@ -58,8 +65,12 @@ class RulesModel(Model):
     def chat(self, messages, *, tools=None, **kw):
         offered = {t["function"]["name"] for t in tools or []}
         called = self.called
-        seen = any(line.startswith("<detection") and "nothing detected" not in line
-                   for m in messages if m["role"] == "user" for line in m["content"].splitlines())
+        seen = any(
+            line.startswith("<detection") and "nothing detected" not in line
+            for m in messages
+            if m["role"] == "user"
+            for line in m["content"].splitlines()
+        )
         if not seen:
             return "Nothing moved.", [], {"s": 0.0}
         if "sound_alarm" in offered and "sound_alarm" not in called:
@@ -73,13 +84,21 @@ class Alarm:
     """The armed state, and the tools it adds and removes."""
 
     def __init__(self):
-        self.tools = Toolset([Tool("arm", "Arm the alarm system; then sound_alarm becomes available.", OBJ, self.arm),
-                              Tool("disarm", "Disarm the alarm system.", OBJ, self.disarm)])
-        self.sound = Tool("sound_alarm", "Sound the siren. Only while armed.",
-                          {"type": "object", "properties": {"reason": {"type": "string"}}}, self.sound_alarm)
+        self.tools = Toolset(
+            [
+                Tool("arm", "Arm the alarm system; then sound_alarm becomes available.", OBJ, self.arm),
+                Tool("disarm", "Disarm the alarm system.", OBJ, self.disarm),
+            ]
+        )
+        self.sound = Tool(
+            "sound_alarm",
+            "Sound the siren. Only while armed.",
+            {"type": "object", "properties": {"reason": {"type": "string"}}},
+            self.sound_alarm,
+        )
 
     def arm(self, _args=None):
-        self.tools.add(self.sound, replace=True)     # visible to the model from its next turn
+        self.tools.add(self.sound, replace=True)  # visible to the model from its next turn
         print("server  ARMED      tools now:", self.tools.names(), flush=True)
         return {"armed": True}
 
@@ -109,30 +128,39 @@ def main():
     elif args.llm == "openai":
         from visionloop.models import OpenAIModel
 
-        model = OpenAIModel(os.environ.get("OPENAI_MODEL", "gpt-4.1-mini"))   # key from OPENAI_API_KEY
+        model = OpenAIModel(os.environ.get("OPENAI_MODEL", "gpt-4.1-mini"))  # key from OPENAI_API_KEY
     else:
         model = RulesModel()
     alarm = Alarm()
     if args.armed_after is not None:
         threading.Timer(args.armed_after, alarm.arm).start()
 
-    link = TransportNode("ws://%s:%d" % (args.host, args.port), server=True,
-                         send=[ContextUpdate, ToolResponse, AgentResult])
-    planner = AgentNode(model, "You guard a house. If something moved, make sure the alarm system is armed, then "
-                             "sound the alarm. If nothing moved, answer without calling a tool.",
-                        toolset=alarm.tools, events=(VisionResult, DetectionResult),
-                        require_detection=False, max_turns=4)
-    graph = Graph([
-        link,                                                             # the client's chunks arrive here
-        DetectionNode(["movement"], MotionDetector(), threshold=0.3),
-        planner,
-    ], name="server")
+    link = TransportNode(
+        "ws://%s:%d" % (args.host, args.port), server=True, send=[ContextUpdate, ToolResponse, AgentResult]
+    )
+    planner = AgentNode(
+        model,
+        "You guard a house. If something moved, make sure the alarm system is armed, then "
+        "sound the alarm. If nothing moved, answer without calling a tool.",
+        toolset=alarm.tools,
+        events=(VisionResult, DetectionResult),
+        require_detection=False,
+        max_turns=4,
+    )
+    graph = Graph(
+        [
+            link,  # the client's chunks arrive here
+            DetectionNode(["movement"], MotionDetector(), threshold=0.3),
+            planner,
+        ],
+        name="server",
+    )
     graph.subscribe(ContextUpdate, lambda u: print("server  context   ", u.line, flush=True))
     graph.subscribe(ToolResponse, lambda r: print("server  tool      ", r.name, r.result, flush=True))
     graph.subscribe(AgentResult, lambda r: print("server  answer    ", r.text, flush=True))
     print("server  listening on ws://%s:%d, tools:" % (args.host, args.port), alarm.tools.names(), flush=True)
     link.ended.wait()
-    graph.close()            # End: the planner runs its tool loop (tools change as it goes), then the link closes
+    graph.close()  # End: the planner runs its tool loop (tools change as it goes), then the link closes
 
 
 if __name__ == "__main__":

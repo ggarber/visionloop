@@ -26,24 +26,38 @@ class Fake(Node):
 
 
 def detection(seg, detected=True):
-    return DetectionResult(detected, 0.9 if detected else 0.1, {"person": 0.9 if detected else 0.1}, ["person"], {},
-                     4.0, segment=seg)
+    return DetectionResult(
+        detected, 0.9 if detected else 0.1, {"person": 0.9 if detected else 0.1}, ["person"], {}, 4.0, segment=seg
+    )
 
 
 class GraphTest(unittest.TestCase):
     def test_depth_first_in_node_order(self):
         log = []
-        g = Graph([
-            Fake("detect", log, MediaSegment, detection),
-            Fake("observe", log, DetectionResult),
-            Fake("vision", log, DetectionResult, lambda d: VisionResult("text", d.segment, d)),
-            Fake("llm", log, VisionResult),
-        ])
+        g = Graph(
+            [
+                Fake("detect", log, MediaSegment, detection),
+                Fake("observe", log, DetectionResult),
+                Fake("vision", log, DetectionResult, lambda d: VisionResult("text", d.segment, d)),
+                Fake("llm", log, VisionResult),
+            ]
+        )
         for i in range(2):
             g.push(MediaSegment(i, "batch", i * 4.0, i * 4.0 + 4))
         g.close(5)
-        self.assertEqual(log, [("detect", 0), ("observe", 0), ("vision", 0), ("llm", 0),
-                               ("detect", 1), ("observe", 1), ("vision", 1), ("llm", 1)])
+        self.assertEqual(
+            log,
+            [
+                ("detect", 0),
+                ("observe", 0),
+                ("vision", 0),
+                ("llm", 0),
+                ("detect", 1),
+                ("observe", 1),
+                ("vision", 1),
+                ("llm", 1),
+            ],
+        )
 
     def test_failure_becomes_error_with_segment(self):
         log, errors = [], []
@@ -109,8 +123,8 @@ class GraphTest(unittest.TestCase):
                 self.subscribe(MediaSegment, self.on)
 
             async def on(self, seg):
-                self.publish(DetectionResult(False, 0.1, {}, [], {}, 1.0, segment=seg))   # not awaited
-                await self.publish(VisionResult("awaited", seg))                    # flushes the one above first
+                self.publish(DetectionResult(False, 0.1, {}, [], {}, 1.0, segment=seg))  # not awaited
+                await self.publish(VisionResult("awaited", seg))  # flushes the one above first
                 log.append("mixed done")
 
         g = Graph([Sync(), Mixed()])
@@ -119,8 +133,18 @@ class GraphTest(unittest.TestCase):
         g.subscribe(MediaSegment, lambda s: log.append("last subscriber"))
         g.push(MediaSegment(0, "batch", 0.0, 4.0))
         g.close(5)
-        self.assertEqual(log, ["handler done", "detection True", "vision x",
-                               "detection False", "vision awaited", "mixed done", "last subscriber"])
+        self.assertEqual(
+            log,
+            [
+                "handler done",
+                "detection True",
+                "vision x",
+                "detection False",
+                "vision awaited",
+                "mixed done",
+                "last subscriber",
+            ],
+        )
 
     def test_async_failure_becomes_error_after_what_it_published(self):
         log, errors = [], []
@@ -142,7 +166,9 @@ class GraphTest(unittest.TestCase):
         g.push(MediaSegment(5, "batch", 0.0, 4.0))
         g.close(5)
         self.assertEqual(log, ["detection", "error", "after"])
-        self.assertEqual([(e.node, e.segment.index, e.message) for e in errors], [("Failing", 5, "ValueError: bad video")])
+        self.assertEqual(
+            [(e.node, e.segment.index, e.message) for e in errors], [("Failing", 5, "ValueError: bad video")]
+        )
 
     def test_publish_from_another_thread_is_queued(self):
         log = []
@@ -193,15 +219,15 @@ class EventTest(unittest.TestCase):
         pusher = object()
         mine = MediaSegment(1, "batch", 0.0, 1.0, source="kept")
         g.push(MediaSegment(0, "batch", 0.0, 1.0), source=pusher)
-        g.push(mine, source=pusher)             # already set: kept
+        g.push(mine, source=pusher)  # already set: kept
         g.push(MediaSegment(2, "batch", 0.0, 1.0))
         g.close(5)
-        begin, d0, s0, d1, s1, d2, s2 = seen   # the detector (added first) handles each segment first
-        self.assertIs(begin.source, g)          # what the graph publishes itself
+        begin, d0, s0, d1, s1, d2, s2 = seen  # the detector (added first) handles each segment first
+        self.assertIs(begin.source, g)  # what the graph publishes itself
         self.assertIs(s0.source, pusher)
-        self.assertIs(d0.source, detector)      # Node.publish passes the node
+        self.assertIs(d0.source, detector)  # Node.publish passes the node
         self.assertEqual(s1.source, "kept")
-        self.assertIsNone(s2.source)            # pushed by the app without saying
+        self.assertIsNone(s2.source)  # pushed by the app without saying
         self.assertNotIn("source", repr(s0))
 
     def test_only_events(self):
@@ -229,8 +255,8 @@ class EventTest(unittest.TestCase):
         g.subscribe(DetectionResult, others.append)
         g.push(detection(MediaSegment(0, "batch", 0.0, 1.0)))
         g.close(5)
-        self.assertEqual(len(got), 1)           # only the pushed one, not its own
-        self.assertEqual(len(others), 2)        # other subscribers get both
+        self.assertEqual(len(got), 1)  # only the pushed one, not its own
+        self.assertEqual(len(others), 2)  # other subscribers get both
 
 
 class LifecycleTest(unittest.TestCase):
@@ -252,16 +278,27 @@ class LifecycleTest(unittest.TestCase):
         g = Graph([self.Recorder("a", log), self.Recorder("b", log)], name="g")
         g.push(MediaSegment(0, "batch", 0.0, 1.0))
         g.close(5)
-        g.close(5)   # twice: nothing more happens
-        self.assertEqual(log, [("a", "Begin"), ("b", "Begin"), ("a", "MediaSegment"), ("b", "MediaSegment"),
-                               ("a", "End"), ("b", "End"), ("b", "close"), ("a", "close")])
+        g.close(5)  # twice: nothing more happens
+        self.assertEqual(
+            log,
+            [
+                ("a", "Begin"),
+                ("b", "Begin"),
+                ("a", "MediaSegment"),
+                ("b", "MediaSegment"),
+                ("a", "End"),
+                ("b", "End"),
+                ("b", "close"),
+                ("a", "close"),
+            ],
+        )
         self.assertEqual(g.begin.graph, "g")
 
     def test_end_keeps_the_graph_running_until_close(self):
         log = []
         g = Graph([self.Recorder("a", log)])
         self.assertTrue(g.end(5))
-        self.assertTrue(g.end(5))                   # End only once
+        self.assertTrue(g.end(5))  # End only once
         g.push(MediaSegment(1, "batch", 0.0, 1.0))  # still handled after end()
         g.close(5)
         self.assertEqual(log, [("a", "Begin"), ("a", "End"), ("a", "MediaSegment"), ("a", "close")])

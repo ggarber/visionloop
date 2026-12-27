@@ -52,11 +52,22 @@ class FactStore:
     def tools(self):
         key = {"type": "string", "description": "A short name for the fact, e.g. front_door_visitor."}
         return [
-            Tool("remember_fact", "Store or replace a fact by key.",
-                 {"type": "object", "properties": {"key": key, "value": {"type": "string"}},
-                  "required": ["key", "value"]}, self.remember_fact),
-            Tool("get_fact", "Read a fact by key.",
-                 {"type": "object", "properties": {"key": key}, "required": ["key"]}, self.get_fact),
+            Tool(
+                "remember_fact",
+                "Store or replace a fact by key.",
+                {
+                    "type": "object",
+                    "properties": {"key": key, "value": {"type": "string"}},
+                    "required": ["key", "value"],
+                },
+                self.remember_fact,
+            ),
+            Tool(
+                "get_fact",
+                "Read a fact by key.",
+                {"type": "object", "properties": {"key": key}, "required": ["key"]},
+                self.get_fact,
+            ),
             Tool("list_facts", "List the keys of every fact.", {"type": "object", "properties": {}}, self.list_facts),
         ]
 
@@ -76,10 +87,19 @@ class RuleModel(Model):
             if "stored" in result:
                 return "Noted for next time.", [], {"s": 0.0}
             return "Checked my notes: %s." % result["value"], [], {"s": 0.0}
-        if "pattern_time" in messages[0]["content"]:   # the fact is in the system prompt
+        if "pattern_time" in messages[0]["content"]:  # the fact is in the system prompt
             return "", [{"id": "1", "name": "get_fact", "arguments": {"key": "pattern_time"}}], {"s": 0.0}
-        return "", [{"id": "1", "name": "remember_fact",
-                     "arguments": {"key": "pattern_time", "value": "the test pattern starts at 00:04"}}], {"s": 0.0}
+        return (
+            "",
+            [
+                {
+                    "id": "1",
+                    "name": "remember_fact",
+                    "arguments": {"key": "pattern_time", "value": "the test pattern starts at 00:04"},
+                }
+            ],
+            {"s": 0.0},
+        )
 
 
 def main():
@@ -90,8 +110,9 @@ def main():
         for name in ("monday", "tuesday"):
             print("session", name)
             system = "You watch a camera. Known facts:\n%s" % store.prompt()
-            agent = AgentNode(RuleModel(), system, toolset=store.tools(),
-                              events=(VisionResult, DetectionResult))   # no VisionNode: the detections are the timeline
+            agent = AgentNode(
+                RuleModel(), system, toolset=store.tools(), events=(VisionResult, DetectionResult)
+            )  # no VisionNode: the detections are the timeline
             run_session(name, video, agent, workdir)
         print("facts.json:", store.load())
     finally:

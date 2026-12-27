@@ -32,7 +32,7 @@ class LayaDetector(Detector):
         self.device = device
         self.frames = frames
         self.cell_px = cell_px
-        self.agent = None   # the laya.Agent, once prepared
+        self.agent = None  # the laya.Agent, once prepared
         self._lock = threading.Lock()
 
     def prepare(self):

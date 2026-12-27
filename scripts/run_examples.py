@@ -28,60 +28,119 @@ PY = sys.executable
 @dataclass
 class Example:
     name: str
-    client: list                     # the command that runs to the end ({port}, {video} are filled in)
-    expect: list                     # regexes the combined output must match
-    server: list = None              # started first, waited for on {port}; must exit by itself
-    needs: list = field(default_factory=list)   # environment variables it needs (else skipped)
+    client: list  # the command that runs to the end ({port}, {video} are filled in)
+    expect: list  # regexes the combined output must match
+    server: list = None  # started first, waited for on {port}; must exit by itself
+    needs: list = field(default_factory=list)  # environment variables it needs (else skipped)
     timeout: float = 300
 
 
 EXAMPLES = [
-    Example("getting_started", ["examples/getting_started/agent.py", "--source", "{video}"],
-            [r"tool\s+send_alert", r"answer"]),
+    Example(
+        "getting_started",
+        ["examples/getting_started/agent.py", "--source", "{video}"],
+        [r"tool\s+send_alert", r"answer"],
+    ),
     Example("memory/facts", ["examples/memory/facts.py"], [r"remember_fact", r"get_fact|list_facts"]),
     Example("memory/vector", ["examples/memory/vector.py"], [r"remember", r"session 2|second"]),
     Example("reconfigure_graph", ["examples/reconfigure_graph/agent.py"], [r"configure_node", r"EveryN\(5\)"]),
-    Example("print_detections",
-            ["examples/print_detections/client.py", "--url", "ws://127.0.0.1:{port}", "--source", "{video}"],
-            [r"bright"], server=["examples/print_detections/server.py", "--host", "127.0.0.1", "--port", "{port}"]),
-    Example("distributed",
-            ["examples/distributed/client.py", "--url", "ws://127.0.0.1:{port}", "--source", "{video}"],
-            [r"movement", r"send_alert"],
-            server=["examples/distributed/server.py", "--host", "127.0.0.1", "--port", "{port}"]),
-    Example("dynamic_tools",
-            ["examples/dynamic_tools/client.py", "--url", "ws://127.0.0.1:{port}", "--source", "{video}", "--fast"],
-            [r"\barm\b", r"sound_alarm"],
-            server=["examples/dynamic_tools/server.py", "--host", "127.0.0.1", "--port", "{port}"]),
-    Example("occupancy",
-            ["examples/occupancy/client.py", "--url", "ws://127.0.0.1:{port}", "--source", "{video}", "--fast"],
-            [r"answer"], server=["examples/occupancy/server.py", "--host", "127.0.0.1", "--port", "{port}"]),
-    Example("adaptive_vision",
-            ["examples/adaptive_vision/client.py", "--url", "ws://127.0.0.1:{port}", "--source", "{video}", "--fast"],
-            [r"server\s+context\s+<detection start=\"00:08\""],   # no person in the test video: no answer
-            server=["examples/adaptive_vision/server.py", "--host", "127.0.0.1", "--port", "{port}",
-                    "--model", "rules"]),
-    Example("basic_agent (OpenAI)",
-            ["examples/basic_agent/client.py", "--url", "ws://127.0.0.1:{port}", "--source", "{video}", "--fast"],
-            [r"answer"],
-            server=["examples/basic_agent/server.py", "--host", "127.0.0.1", "--port", "{port}",
-                    "--detector", "yolo", "--model", "openai"], needs=["OPENAI_API_KEY"]),
-    Example("alert_on_person (OpenAI)",
-            ["examples/alert_on_person/client.py", "--url", "ws://127.0.0.1:{port}", "--source", "{video}"],
-            [r"answer:"],
-            server=["examples/alert_on_person/server.py", "--host", "127.0.0.1", "--port", "{port}",
-                    "--detector", "openai", "--model", "openai"], needs=["OPENAI_API_KEY"]),
+    Example(
+        "print_detections",
+        ["examples/print_detections/client.py", "--url", "ws://127.0.0.1:{port}", "--source", "{video}"],
+        [r"bright"],
+        server=["examples/print_detections/server.py", "--host", "127.0.0.1", "--port", "{port}"],
+    ),
+    Example(
+        "distributed",
+        ["examples/distributed/client.py", "--url", "ws://127.0.0.1:{port}", "--source", "{video}"],
+        [r"movement", r"send_alert"],
+        server=["examples/distributed/server.py", "--host", "127.0.0.1", "--port", "{port}"],
+    ),
+    Example(
+        "dynamic_tools",
+        ["examples/dynamic_tools/client.py", "--url", "ws://127.0.0.1:{port}", "--source", "{video}", "--fast"],
+        [r"\barm\b", r"sound_alarm"],
+        server=["examples/dynamic_tools/server.py", "--host", "127.0.0.1", "--port", "{port}"],
+    ),
+    Example(
+        "occupancy",
+        ["examples/occupancy/client.py", "--url", "ws://127.0.0.1:{port}", "--source", "{video}", "--fast"],
+        [r"answer"],
+        server=["examples/occupancy/server.py", "--host", "127.0.0.1", "--port", "{port}"],
+    ),
+    Example(
+        "adaptive_vision",
+        ["examples/adaptive_vision/client.py", "--url", "ws://127.0.0.1:{port}", "--source", "{video}", "--fast"],
+        [r"server\s+context\s+<detection start=\"00:08\""],  # no person in the test video: no answer
+        server=["examples/adaptive_vision/server.py", "--host", "127.0.0.1", "--port", "{port}", "--model", "rules"],
+    ),
+    Example(
+        "basic_agent (OpenAI)",
+        ["examples/basic_agent/client.py", "--url", "ws://127.0.0.1:{port}", "--source", "{video}", "--fast"],
+        [r"answer"],
+        server=[
+            "examples/basic_agent/server.py",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "{port}",
+            "--detector",
+            "yolo",
+            "--model",
+            "openai",
+        ],
+        needs=["OPENAI_API_KEY"],
+    ),
+    Example(
+        "alert_on_person (OpenAI)",
+        ["examples/alert_on_person/client.py", "--url", "ws://127.0.0.1:{port}", "--source", "{video}"],
+        [r"answer:"],
+        server=[
+            "examples/alert_on_person/server.py",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "{port}",
+            "--detector",
+            "openai",
+            "--model",
+            "openai",
+        ],
+        needs=["OPENAI_API_KEY"],
+    ),
 ]
 
 
 def make_video(path):
     """12 s: 4 s of a still picture, then 8 s of a moving test pattern, with silent audio."""
     subprocess.run(
-        ["ffmpeg", "-loglevel", "error", "-y",
-         "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=15:duration=8",
-         "-f", "lavfi", "-i", "color=c=gray:size=640x360:rate=15:duration=4",
-         "-filter_complex", "[1:v][0:v]concat=n=2:v=1:a=0[v]", "-map", "[v]",
-         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-g", "15", path],
-        check=True)
+        [
+            "ffmpeg",
+            "-loglevel",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=640x360:rate=15:duration=8",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=gray:size=640x360:rate=15:duration=4",
+            "-filter_complex",
+            "[1:v][0:v]concat=n=2:v=1:a=0[v]",
+            "-map",
+            "[v]",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-g",
+            "15",
+            path,
+        ],
+        check=True,
+    )
 
 
 def free_port():
@@ -117,13 +176,24 @@ def run(example, video, logdir):
         server = None
         try:
             if example.server:
-                server = subprocess.Popen(fill(example.server, port=port, video=video), cwd=ROOT, env=env,
-                                          stdout=log, stderr=subprocess.STDOUT)
+                server = subprocess.Popen(
+                    fill(example.server, port=port, video=video),
+                    cwd=ROOT,
+                    env=env,
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                )
                 if not wait_for_port(port, server, example.timeout):
                     log.write("\n[run_examples] the server did not start listening\n")
                     return False, time.monotonic() - started, log_path
-            client = subprocess.run(fill(example.client, port=port, video=video), cwd=ROOT, env=env,
-                                    stdout=log, stderr=subprocess.STDOUT, timeout=example.timeout)
+            client = subprocess.run(
+                fill(example.client, port=port, video=video),
+                cwd=ROOT,
+                env=env,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                timeout=example.timeout,
+            )
             ok = client.returncode == 0
             if server:
                 try:

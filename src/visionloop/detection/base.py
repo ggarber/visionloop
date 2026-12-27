@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 class Query:
     """What to look for. `criteria` = {label: description}, including a "nothing" label; a clip is
     `detected` when P(any of `targets`) >= `threshold`."""
+
     criteria: dict
     targets: list
     threshold: float = 0.8

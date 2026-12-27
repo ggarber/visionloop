@@ -24,13 +24,20 @@ class MotionDetector(Detector):
     """P(movement) from how much consecutive frames differ: no model needed."""
 
     def detect(self, clip, query):
-        diffs = [ImageStat.Stat(ImageChops.difference(a.convert("L"), b.convert("L"))).mean[0] / 255
-                 for a, b in zip(clip.frames, clip.frames[1:], strict=False)]
+        diffs = [
+            ImageStat.Stat(ImageChops.difference(a.convert("L"), b.convert("L"))).mean[0] / 255
+            for a, b in zip(clip.frames, clip.frames[1:], strict=False)
+        ]
         p = min(1.0, 10 * max(diffs, default=0.0))
-        return DetectionResult(detected=p >= query.threshold, probability=round(p, 4),
-                         label_probabilities={"movement": round(p, 4), "nothing": round(1 - p, 4)},
-                         targets=list(query.targets), answers={}, duration_s=clip.duration_s,
-                         segment=clip)
+        return DetectionResult(
+            detected=p >= query.threshold,
+            probability=round(p, 4),
+            label_probabilities={"movement": round(p, 4), "nothing": round(1 - p, 4)},
+            targets=list(query.targets),
+            answers={},
+            duration_s=clip.duration_s,
+            segment=clip,
+        )
 
 
 def main():
@@ -44,11 +51,11 @@ def main():
     args = p.parse_args()
 
     if args.detector == "yolo":
-        detection = DetectionNode(args.objects)                           # YoloDetector by default
+        detection = DetectionNode(args.objects)  # YoloDetector by default
     else:
         detection = DetectionNode(["movement"], MotionDetector(), threshold=0.3)
-    camera = MediaSource(source=args.source)                          # 4 s chunks
-    link = TransportNode(args.url, send=[DetectionResult, End])              # detections and the end go to the server
+    camera = MediaSource(source=args.source)  # 4 s chunks
+    link = TransportNode(args.url, send=[DetectionResult, End])  # detections and the end go to the server
     graph = Graph([camera, detection, link], name="client")
     graph.subscribe(DetectionResult, lambda d: print("client  detected  ", d.segment.index, d.short(), flush=True))
     if not link.wait_connected(timeout=30):
@@ -57,19 +64,19 @@ def main():
 
     camera.start()
     try:
-        camera.wait(args.duration)          # a file ends by itself; a camera runs until Ctrl-C
+        camera.wait(args.duration)  # a file ends by itself; a camera runs until Ctrl-C
     except KeyboardInterrupt:
         pass
     camera.stop()
-    graph.end()                             # End goes to the server; the link stays open
+    graph.end()  # End goes to the server; the link stays open
 
-    response = link.wait(AgentResult, timeout=args.timeout)   # the server's answer comes back
+    response = link.wait(AgentResult, timeout=args.timeout)  # the server's answer comes back
     for update in link.received(ContextUpdate):
         print("server  context   ", update.line)
     for call in link.received(ToolResponse):
         print("server  tool      ", call.name, call.arguments)
     print("server  response  ", response.text if response else "(none)")
-    graph.close()                           # disconnects and removes the camera's chunks
+    graph.close()  # disconnects and removes the camera's chunks
 
 
 if __name__ == "__main__":

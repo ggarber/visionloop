@@ -40,7 +40,7 @@ def own_turn(text):
     """The part of `text` the model wrote as its own turn: everything before it starts inventing the
     next turns (a <tool_response> or another speaker's turn)."""
     m = _RUN_ON.search(text)
-    return text if m is None else text[:m.start()]
+    return text if m is None else text[: m.start()]
 
 
 def parse_tool_calls(text):
@@ -48,8 +48,11 @@ def parse_tool_calls(text):
     turn counts: tool calls in turns it invented after it (a run-on past <|im_end|>) are ignored."""
     text = own_turn(text)
     calls = [
-        {"id": "call_" + uuid.uuid4().hex[:8], "name": name,
-         "arguments": {k: _parse_value(v) for k, v in _PARAM.findall(body)}}
+        {
+            "id": "call_" + uuid.uuid4().hex[:8],
+            "name": name,
+            "arguments": {k: _parse_value(v) for k, v in _PARAM.findall(body)},
+        }
         for name, body in _TOOL_CALL.findall(text)
     ]
     content = _TOOL_CALL.sub("", text).strip()
@@ -102,18 +105,23 @@ class HostedModel(Model):
             log.info("Loading %s on %s (%s)", self.model_id, device, dtype)
             processor = AutoProcessor.from_pretrained(self.model_id)
             # Straight onto the GPU: no full CPU copy first.
-            model = AutoModelForImageTextToText.from_pretrained(
-                self.model_id, dtype=dtype, device_map=device).eval()
+            model = AutoModelForImageTextToText.from_pretrained(self.model_id, dtype=dtype, device_map=device).eval()
             # Stop at the end of the model's turn. The checkpoint's config only names <|endoftext|>, so
             # without this the model runs past <|im_end|> and writes the next turns itself, including
             # made-up tool results and more tool calls.
             tok = processor.tokenizer
-            self.stop_ids = [i for i in {tok.convert_tokens_to_ids("<|im_end|>"), tok.eos_token_id,
-                                         tok.convert_tokens_to_ids("<|endoftext|>")}
-                             if isinstance(i, int) and i >= 0 and i != tok.unk_token_id]
+            self.stop_ids = [
+                i
+                for i in {
+                    tok.convert_tokens_to_ids("<|im_end|>"),
+                    tok.eos_token_id,
+                    tok.convert_tokens_to_ids("<|endoftext|>"),
+                }
+                if isinstance(i, int) and i >= 0 and i != tok.unk_token_id
+            ]
             self._torch, self.device, self.processor = torch, device, processor
             self.gpu_name = torch.cuda.get_device_name(0) if device == "cuda" else device
-            self.model = model   # last: `prepared` is true once everything is set
+            self.model = model  # last: `prepared` is true once everything is set
             log.info("Loaded %s on %s in %.1f s", self.model_id, device, time.monotonic() - started)
 
     def generate(self, messages, *, tools=None, video=None, max_new_tokens=512, thinking=None):
@@ -129,7 +137,10 @@ class HostedModel(Model):
         # between threads ("Already borrowed"), and the GPU runs one generation at a time anyway.
         with self._lock:
             text = self.processor.apply_chat_template(
-                messages, tools=tools, add_generation_prompt=True, tokenize=False,
+                messages,
+                tools=tools,
+                add_generation_prompt=True,
+                tokenize=False,
                 enable_thinking=self.thinking if thinking is None else thinking,
             )
             kwargs = {}
@@ -137,22 +148,27 @@ class HostedModel(Model):
                 frames, fps = video
                 kwargs = {
                     "videos": [frames],
-                    "video_metadata": [VideoMetadata(total_num_frames=len(frames), fps=fps,
-                                                     frames_indices=list(range(len(frames))))],
+                    "video_metadata": [
+                        VideoMetadata(total_num_frames=len(frames), fps=fps, frames_indices=list(range(len(frames))))
+                    ],
                     "do_sample_frames": False,  # frames are already sampled
                     "cap_pixels_per_frame": True,  # reference per-frame pixel cap: fewer tokens
                 }
             inputs = self.processor(text=[text], return_tensors="pt", **kwargs).to(self.device)
             with self._torch.inference_mode():
-                out = self.model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False,
-                                          eos_token_id=self.stop_ids or None)
-            new = out[0, inputs["input_ids"].shape[1]:]
+                out = self.model.generate(
+                    **inputs, max_new_tokens=max_new_tokens, do_sample=False, eos_token_id=self.stop_ids or None
+                )
+            new = out[0, inputs["input_ids"].shape[1] :]
             # Keep the special tokens to find where the turn ends, then drop them.
             decoded = self.processor.decode(new, skip_special_tokens=False)
         raw = own_turn(decoded)
         result = _THINK.sub("", _SPECIAL.sub("", raw)).strip()
-        stats = {"prompt": int(inputs["input_ids"].shape[1]), "new": int(len(new)),
-                 "s": round(time.monotonic() - started, 2)}
+        stats = {
+            "prompt": int(inputs["input_ids"].shape[1]),
+            "new": int(len(new)),
+            "s": round(time.monotonic() - started, 2),
+        }
         log.info("qwen: %s", stats)
         return result, stats
 

@@ -65,7 +65,7 @@ class ChromaMemory(Memory):
         try:
             import chromadb  # noqa: F401
         except ImportError as e:
-            raise ImportError('ChromaMemory needs chromadb: pip install chromadb') from e
+            raise ImportError("ChromaMemory needs chromadb: pip install chromadb") from e
         self.path = path
         self.name = collection
         self.embedding_function = embedding_function
@@ -86,15 +86,18 @@ class ChromaMemory(Memory):
                         from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
 
                         self.embedding_function = DefaultEmbeddingFunction()
-                    self._client = (chromadb.PersistentClient(path=self.path) if self.path
-                                    else chromadb.EphemeralClient())
+                    self._client = (
+                        chromadb.PersistentClient(path=self.path) if self.path else chromadb.EphemeralClient()
+                    )
                     self._collection = self._get_collection()
         return self._collection
 
     def _get_collection(self):
         return self._client.get_or_create_collection(
-            self.name, metadata={"hnsw:space": "cosine"},   # score = 1 - cosine distance
-            embedding_function=self.embedding_function)
+            self.name,
+            metadata={"hnsw:space": "cosine"},  # score = 1 - cosine distance
+            embedding_function=self.embedding_function,
+        )
 
     @property
     def client(self):

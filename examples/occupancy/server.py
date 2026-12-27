@@ -37,7 +37,7 @@ class Occupancy(Node):
         self.notifier = notifier
         self.max_people = max_people
         self.context = Context()
-        self.counts = {}      # chunk index -> (start_s, end_s, people)
+        self.counts = {}  # chunk index -> (start_s, end_s, people)
 
     def setup(self):
         self.subscribe(DetectionResult, self.on_detection)
@@ -58,8 +58,13 @@ class Occupancy(Node):
         occupied = sum(e - s for s, e, n in self.counts.values() if n > 0)
         total = sum(e - s for s, e, _ in self.counts.values())
         peak = max((n for _, _, n in self.counts.values()), default=0)
-        self.publish(AgentResult("Occupied %s of %s; at most %d %s at once." % (
-            fmt_time(occupied), fmt_time(total), peak, "person" if peak == 1 else "people"), []))
+        self.publish(
+            AgentResult(
+                "Occupied %s of %s; at most %d %s at once."
+                % (fmt_time(occupied), fmt_time(total), peak, "person" if peak == 1 else "people"),
+                [],
+            )
+        )
 
 
 def main():
@@ -69,8 +74,10 @@ def main():
     p.add_argument("--max-people", type=int, default=1, help="alert when more people than this are in view")
     args = p.parse_args()
 
-    notifier = Notifier([CallbackChannel(lambda n: print("*** ALERT [%s] %s" % (n["severity"], n["message"]),
-                                                         flush=True))], max_per_video=3)
+    notifier = Notifier(
+        [CallbackChannel(lambda n: print("*** ALERT [%s] %s" % (n["severity"], n["message"]), flush=True))],
+        max_per_video=3,
+    )
     link = TransportNode("ws://%s:%d" % (args.host, args.port), server=True, send=[ContextUpdate, AgentResult])
     occupancy = Occupancy(notifier, args.max_people)
     # The client's Detections are pushed into this graph; its video segments arrive too (they could
@@ -79,8 +86,8 @@ def main():
     graph.subscribe(ContextUpdate, lambda u: print(u.line, flush=True))
     graph.subscribe(AgentResult, lambda r: print("Answer:", r.text, flush=True))
     print("listening on ws://%s:%d" % (args.host, args.port), flush=True)
-    link.ended.wait()        # the client stopped
-    graph.close()            # End: Occupancy publishes the totals; they go back to the client, then the link closes
+    link.ended.wait()  # the client stopped
+    graph.close()  # End: Occupancy publishes the totals; they go back to the client, then the link closes
 
 
 if __name__ == "__main__":

@@ -28,13 +28,20 @@ class MotionDetector(Detector):
     """P(movement) from how much consecutive frames differ."""
 
     def detect(self, clip, query):
-        diffs = [ImageStat.Stat(ImageChops.difference(a.convert("L"), b.convert("L"))).mean[0] / 255
-                 for a, b in zip(clip.frames, clip.frames[1:], strict=False)]
+        diffs = [
+            ImageStat.Stat(ImageChops.difference(a.convert("L"), b.convert("L"))).mean[0] / 255
+            for a, b in zip(clip.frames, clip.frames[1:], strict=False)
+        ]
         p = min(1.0, 10 * max(diffs, default=0.0))
-        return DetectionResult(detected=p >= query.threshold, probability=round(p, 4),
-                         label_probabilities={"movement": round(p, 4), "nothing": round(1 - p, 4)},
-                         targets=list(query.targets), answers={}, duration_s=clip.duration_s,
-                         segment=clip)
+        return DetectionResult(
+            detected=p >= query.threshold,
+            probability=round(p, 4),
+            label_probabilities={"movement": round(p, 4), "nothing": round(1 - p, 4)},
+            targets=list(query.targets),
+            answers={},
+            duration_s=clip.duration_s,
+            segment=clip,
+        )
 
 
 class RuleModel(Model):
@@ -51,9 +58,28 @@ class RuleModel(Model):
 
 def test_video(path, seconds=12):
     """4 s of a still picture, then a moving test pattern."""
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=gray:s=320x240:r=10:d=4",
-                    "-f", "lavfi", "-i", "testsrc=s=320x240:r=10:d=%d" % (seconds - 4),
-                    "-filter_complex", "[0][1]concat=n=2:v=1", "-pix_fmt", "yuv420p", path], check=True)
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=gray:s=320x240:r=10:d=4",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=s=320x240:r=10:d=%d" % (seconds - 4),
+            "-filter_complex",
+            "[0][1]concat=n=2:v=1",
+            "-pix_fmt",
+            "yuv420p",
+            path,
+        ],
+        check=True,
+    )
 
 
 def main():
@@ -65,23 +91,39 @@ def main():
     if not args.source:
         test_video(source)
 
-    alert = Tool("send_alert", "Notify the owner.", {"type": "object", "properties": {"message": {"type": "string"}}},
-                 lambda a: print("ALERT  ", a["message"]) or {"delivered": True})
-    camera = MediaSource(source=source, realtime=False, workdir=workdir)   # a file, read as fast as it decodes
-    graph = Graph([
-        camera,
-        DetectionNode(Query(criteria={"movement": "the picture moves", "nothing": "a still picture"},
-                            targets=["movement"], threshold=0.1), MotionDetector()),
-        AgentNode(RuleModel(), "You watch a camera. Call send_alert if something moved.", toolset=[alert],
-                  events=(VisionResult, DetectionResult)),   # no VisionNode: the detections are the timeline
-    ])
+    alert = Tool(
+        "send_alert",
+        "Notify the owner.",
+        {"type": "object", "properties": {"message": {"type": "string"}}},
+        lambda a: print("ALERT  ", a["message"]) or {"delivered": True},
+    )
+    camera = MediaSource(source=source, realtime=False, workdir=workdir)  # a file, read as fast as it decodes
+    graph = Graph(
+        [
+            camera,
+            DetectionNode(
+                Query(
+                    criteria={"movement": "the picture moves", "nothing": "a still picture"},
+                    targets=["movement"],
+                    threshold=0.1,
+                ),
+                MotionDetector(),
+            ),
+            AgentNode(
+                RuleModel(),
+                "You watch a camera. Call send_alert if something moved.",
+                toolset=[alert],
+                events=(VisionResult, DetectionResult),
+            ),  # no VisionNode: the detections are the timeline
+        ]
+    )
     graph.subscribe(ContextUpdate, lambda u: print("context", u.line))
     graph.subscribe(ToolResponse, lambda r: print("tool   ", r.name, "->", r.result))
     graph.subscribe(AgentResult, lambda r: print("answer ", r.text))
 
     camera.start()
-    camera.wait()      # a file ends by itself
-    graph.close()      # End: the AgentNode answers; then every node is closed (the camera's chunks are removed)
+    camera.wait()  # a file ends by itself
+    graph.close()  # End: the AgentNode answers; then every node is closed (the camera's chunks are removed)
     if not args.source:
         os.remove(source)
     os.rmdir(workdir)  # empty: graph.close() removed the chunks

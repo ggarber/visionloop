@@ -54,7 +54,7 @@ class ThrottleTest(unittest.TestCase):
         now[0] = 105.0
         self.assertFalse(t.acquire("b"))
         self.assertEqual(t.blocked_by, "a")
-        t.release()                       # no effect: the interval runs from the start
+        t.release()  # no effect: the interval runs from the start
         self.assertFalse(t.acquire("b"))
         now[0] = 110.0
         self.assertTrue(t.acquire("c"))
@@ -109,8 +109,9 @@ class TrackTest(unittest.TestCase):
         g.subscribe(Error, errors.append)
         g.push(MediaSegment(2, "batch", 0.0, 4.0))
         g.close(5)
-        self.assertEqual([(e.node, e.segment.index, e.message) for e in errors],
-                         [("Background", 2, "RuntimeError: late failure")])
+        self.assertEqual(
+            [(e.node, e.segment.index, e.message) for e in errors], [("Background", 2, "RuntimeError: late failure")]
+        )
 
     def test_track_off_the_graph_thread_raises(self):
         g = Graph([])

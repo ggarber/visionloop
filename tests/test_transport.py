@@ -24,6 +24,7 @@ from visionloop.transport import TransportNode, codec, memory_pair
 
 try:
     import websockets  # noqa: F401
+
     HAVE_WS = True
 except ImportError:
     HAVE_WS = False
@@ -59,7 +60,7 @@ class CodecTest(unittest.TestCase):
     def test_results_round_trip(self):
         d, ctx = roundtrip(detection(seg(3)))
         self.assertEqual((d.segment.index, d.segment.start_s, d.short()), (3, 12.0, "person (p=0.90)"))
-        self.assertIsInstance(d.segment, MediaSegment)   # rebuilt from its metadata, without the media
+        self.assertIsInstance(d.segment, MediaSegment)  # rebuilt from its metadata, without the media
         self.assertEqual(d.segment.path, "")
         v, ctx_v = roundtrip(VisionResult("A man waves.", seg(1), detection(seg(1))))
         ctx_v.cleanup()
@@ -71,7 +72,7 @@ class CodecTest(unittest.TestCase):
         ctx_e.cleanup()
         self.assertEqual(end.graph, "client")
         with self.assertRaises(TypeError):
-            TransportNode(memory_pair()[0], send=[Begin])   # each graph has its own
+            TransportNode(memory_pair()[0], send=[Begin])  # each graph has its own
         ctx.cleanup()
 
     def test_media_travels(self):
@@ -81,7 +82,7 @@ class CodecTest(unittest.TestCase):
         s = MediaSegment(0, "realtime", 0.0, 4.0, path=f.name)
         wire = codec.encode(s)
         self.assertIsInstance(wire, bytes)
-        self.assertTrue(wire.endswith(payload))   # binary payload, not base64
+        self.assertTrue(wire.endswith(payload))  # binary payload, not base64
         ctx = codec.DecodeContext()
         try:
             got = codec.decode(wire, ctx)
@@ -109,9 +110,9 @@ def run_distributed(client_transport, server_transport):
     client = Graph([Detector(), client_node], name="client")
     for i in range(3):
         client.push(seg(i))
-    client.end(10)                        # its End goes to the server; the link stays open
+    client.end(10)  # its End goes to the server; the link stays open
     assert server_node.ended.wait(10), "the server never got End"
-    server.close(10)                      # the AgentNode answers; the AgentResult goes back, then the link closes
+    server.close(10)  # the AgentNode answers; the AgentResult goes back, then the link closes
     response = client_node.wait(AgentResult, timeout=10)
     lines = [u.line for u in client_node._received if isinstance(u, ContextUpdate)]
     client.close(10)
@@ -124,16 +125,17 @@ class TransportTest(unittest.TestCase):
         a, b = memory_pair()
         llm, response, lines = run_distributed(a, b)
         self.assertEqual(response.text, "Planned.")
-        self.assertIn('<detection start="00:04" end="00:08" mode="batch">person (p=0.90)</detection>',
-                      llm.prompts[0])                                             # the client's detections, in context
-        self.assertEqual(len(lines), 3)                                         # and the server's lines came back
+        self.assertIn(
+            '<detection start="00:04" end="00:08" mode="batch">person (p=0.90)</detection>', llm.prompts[0]
+        )  # the client's detections, in context
+        self.assertEqual(len(lines), 3)  # and the server's lines came back
 
     def test_received_items_are_not_echoed(self):
         a, b = memory_pair()
         got_back = []
         node_a = TransportNode(a, send=[DetectionResult])
         g_a = Graph([node_a])
-        node_b = TransportNode(b, server=True, send=[DetectionResult])   # forwards the same type
+        node_b = TransportNode(b, server=True, send=[DetectionResult])  # forwards the same type
         g_b = Graph([node_b])
         g_b.subscribe(DetectionResult, lambda d: got_back.append("b"))
         g_a.subscribe(DetectionResult, lambda d: got_back.append("a"))
@@ -141,9 +143,9 @@ class TransportTest(unittest.TestCase):
         g_a.publish(sent)
         received = node_b.wait(DetectionResult, timeout=5)
         g_a.close(5), g_b.close(5)
-        self.assertEqual(sorted(got_back), ["a", "b"])   # b got it once and didn't send it back to a
-        self.assertIsNone(sent.source)                    # the app published it from outside
-        self.assertIs(received.source, node_b)            # on the peer: the TransportNode that pushed it
+        self.assertEqual(sorted(got_back), ["a", "b"])  # b got it once and didn't send it back to a
+        self.assertIsNone(sent.source)  # the app published it from outside
+        self.assertIs(received.source, node_b)  # on the peer: the TransportNode that pushed it
 
     def test_source_is_never_serialized(self):
         d = detection(seg(0))
@@ -182,6 +184,7 @@ class TransportTest(unittest.TestCase):
             # Drop the server's active WebSocket; client should reconnect and deliver new messages
             server_node.transport._ws.close()
             import time
+
             time.sleep(0.15)
             client.publish(detection(seg(1)))
             deadline = time.monotonic() + 5

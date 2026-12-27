@@ -47,8 +47,7 @@ class KVStore:
         if not bucket:
             return False
         t = time.time() if now is None else now
-        expired = [k for k, entry in bucket.items()
-                   if entry.get("expires_at") is not None and t >= entry["expires_at"]]
+        expired = [k for k, entry in bucket.items() if entry.get("expires_at") is not None and t >= entry["expires_at"]]
         for k in expired:
             del bucket[k]
         return bool(expired)
@@ -123,8 +122,7 @@ class KVStore:
         now = time.time()
         with self._lock:
             self._data[namespace] = {
-                str(k): {"value": v, "updated_at": now, "expires_at": None}
-                for k, v in compacted.items()
+                str(k): {"value": v, "updated_at": now, "expires_at": None} for k, v in compacted.items()
             }
             self._save()
         return True

@@ -125,6 +125,7 @@ class _Mark:
     def __init__(self):
         self.event = threading.Event()
 
+
 # The handler call running right now on a graph's loop (a _Frame), so publish() knows where it is.
 _current = contextvars.ContextVar("visionloop_handler", default=None)
 
@@ -323,11 +324,14 @@ class Graph:
     @staticmethod
     def _check(data, source):
         if not isinstance(data, Event):
-            raise TypeError("%s isn't an Event: graphs only carry Events (make it a dataclass that inherits "
-                            "from visionloop.Event)" % type(data).__name__)
+            raise TypeError(
+                "%s isn't an Event: graphs only carry Events (make it a dataclass that inherits "
+                "from visionloop.Event)" % type(data).__name__
+            )
         if isinstance(data, (Begin, End)):
-            raise TypeError("%s is published by the Graph only: use graph.end() to end the stream"
-                            % type(data).__name__)
+            raise TypeError(
+                "%s is published by the Graph only: use graph.end() to end the stream" % type(data).__name__
+            )
         if data.source is None and source is not None and not isinstance(source, str):
             data.source = source
 
@@ -359,8 +363,12 @@ class Graph:
             if on_loop and _tracked.get() is self:
                 # From a tracked task: queued, and handled before End.
                 if self.trace:
-                    trace_log.info("[%s] push %s (from %s, in the background)", self.name, describe(data),
-                                   _who(data.source, "a task"))
+                    trace_log.info(
+                        "[%s] push %s (from %s, in the background)",
+                        self.name,
+                        describe(data),
+                        _who(data.source, "a task"),
+                    )
                 self._enqueue(_FromTask(data))
             else:
                 self.push(data, source)
@@ -391,7 +399,7 @@ class Graph:
         return task
 
     async def _run_tracked(self, coro, node, data):
-        _current.set(None)   # not a handler: what it publishes is queued
+        _current.set(None)  # not a handler: what it publishes is queued
         _tracked.set(self)
         name = _who(node, "task")
         started = time.monotonic()
@@ -401,14 +409,20 @@ class Graph:
             raise
         except Exception as e:
             if self.trace:
-                trace_log.info("[%s]   %s's background task failed after %.1f ms: %s", self.name, name,
-                               (time.monotonic() - started) * 1000, e)
+                trace_log.info(
+                    "[%s]   %s's background task failed after %.1f ms: %s",
+                    self.name,
+                    name,
+                    (time.monotonic() - started) * 1000,
+                    e,
+                )
             log.error("[%s] %s failed in the background", self.name, name, exc_info=e)
             self._enqueue(_FromTask(Error(name, data, e, _segment_of(data), source=self)))
         else:
             if self.trace:
-                trace_log.info("[%s]   %s's background task done (%.1f ms)", self.name, name,
-                               (time.monotonic() - started) * 1000)
+                trace_log.info(
+                    "[%s]   %s's background task done (%.1f ms)", self.name, name, (time.monotonic() - started) * 1000
+                )
 
     async def _settle(self):
         """Before End: waits for the tracked tasks and handles what they published, until none is left."""
@@ -463,14 +477,25 @@ class Graph:
             await frame.flush()  # what the handler published and didn't await, in order
             if error is not None:
                 if self.trace:
-                    trace_log.info("[%s]   %s failed on %s after %.1f ms: %s", self.name, name, type(data).__name__,
-                                   (time.monotonic() - started) * 1000, error)
+                    trace_log.info(
+                        "[%s]   %s failed on %s after %.1f ms: %s",
+                        self.name,
+                        name,
+                        type(data).__name__,
+                        (time.monotonic() - started) * 1000,
+                        error,
+                    )
                 log.error("[%s] %s failed on %s", self.name, name, type(data).__name__, exc_info=error)
                 if not isinstance(data, Error):
                     await self._dispatch(Error(name, data, error, _segment_of(data), source=self), None)
             elif self.trace:
-                trace_log.info("[%s]   %s handled %s (%.1f ms)", self.name, name, type(data).__name__,
-                               (time.monotonic() - started) * 1000)
+                trace_log.info(
+                    "[%s]   %s handled %s (%.1f ms)",
+                    self.name,
+                    name,
+                    type(data).__name__,
+                    (time.monotonic() - started) * 1000,
+                )
 
     async def _main(self):
         began = False
@@ -478,17 +503,17 @@ class Graph:
             data = await self._queue.get()
             if data is _STOP:
                 if not self._cancelled:
-                    await self._settle()   # close() waits for the tracked background work too
+                    await self._settle()  # close() waits for the tracked background work too
                 return
             if isinstance(data, _Mark):
                 if not self._cancelled:
-                    await self._settle()   # so does end(), also when End was published before
+                    await self._settle()  # so does end(), also when End was published before
                 data.event.set()
             elif not self._cancelled:
                 if isinstance(data, _FromTask):
                     data = data.data
                 elif isinstance(data, End):
-                    await self._settle()   # End waits for the tracked background work
+                    await self._settle()  # End waits for the tracked background work
                     if self._cancelled:
                         continue
                 if not began:
@@ -579,9 +604,9 @@ class Graph:
         close(). Returns at once unless `wait`: the release happens on the graph's thread once the
         running handler returns."""
         self._cancelled = True
-        try:   # End may be waiting for them: don't let it
+        try:  # End may be waiting for them: don't let it
             self._loop.call_soon_threadsafe(lambda: [t.cancel() for t in list(self._tasks)])
-        except RuntimeError:   # the loop is closed: the graph has stopped
+        except RuntimeError:  # the loop is closed: the graph has stopped
             pass
         with self._lifecycle:
             self._stop()

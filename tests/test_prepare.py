@@ -73,9 +73,13 @@ def query():
 class GraphPrepareTest(unittest.TestCase):
     def test_graph_prepares_every_model_once(self):
         model, detector, memory = CountingModel(), CountingDetector(), CountingMemory()
-        g = Graph([DetectionNode(query(), detector),
-                   AgentNode(model, "Watch.", memory=memory, memory_tools=False),
-                   VisionNode(model, "Describe.")])     # one model shared by two nodes
+        g = Graph(
+            [
+                DetectionNode(query(), detector),
+                AgentNode(model, "Watch.", memory=memory, memory_tools=False),
+                VisionNode(model, "Describe."),
+            ]
+        )  # one model shared by two nodes
         try:
             self.assertEqual((model.loads, detector.loads, memory.loads), (1, 1, 1))
         finally:
@@ -85,11 +89,19 @@ class GraphPrepareTest(unittest.TestCase):
         model = CountingModel()
         g = Graph([VisionNode(model, "Describe.")], prepare=False)
         self.assertEqual(model.loads, 0)
-        seg = MediaSegment(0, "batch", 0.0, 4.0, frames=[Image.new("RGB", (32, 32))] * 4,
-                           times=[0.0, 1.0, 2.0, 3.0], duration_s=4.0, fps=1.0)
+        seg = MediaSegment(
+            0,
+            "batch",
+            0.0,
+            4.0,
+            frames=[Image.new("RGB", (32, 32))] * 4,
+            times=[0.0, 1.0, 2.0, 3.0],
+            duration_s=4.0,
+            fps=1.0,
+        )
         g.push(DetectionResult(True, 0.9, {"person": 0.9}, ["person"], {}, 4.0, segment=seg))
         g.end(5)
-        self.assertEqual(model.loads, 1)      # loaded by the first describe
+        self.assertEqual(model.loads, 1)  # loaded by the first describe
         g.close(5)
 
     def test_a_second_graph_finds_everything_prepared(self):
@@ -99,7 +111,7 @@ class GraphPrepareTest(unittest.TestCase):
         self.assertEqual(model.loads, 1)
 
     def test_duck_typed_models_without_prepare_still_work(self):
-        class Plain:   # no prepare(): nothing to load
+        class Plain:  # no prepare(): nothing to load
             def chat(self, messages, **kw):
                 return "ok", [], {"s": 0.0}
 
@@ -184,7 +196,7 @@ class ConstructorsLoadNothingTest(unittest.TestCase):
             memory.prepare()
             memory.prepare()
         client.assert_called_once_with()
-        embed.assert_called_once_with(["visionloop"])     # the embedding model is loaded once
+        embed.assert_called_once_with(["visionloop"])  # the embedding model is loaded once
 
 
 if __name__ == "__main__":

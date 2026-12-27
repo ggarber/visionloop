@@ -29,13 +29,13 @@ EPS = 0.05  # seconds of slack when comparing media times
 @dataclass
 class Window:
     index: int
-    mode: str            # BATCH or REALTIME
-    start_s: float       # media time from the start of the stream
+    mode: str  # BATCH or REALTIME
+    start_s: float  # media time from the start of the stream
     end_s: float = None  # None until known (the last window of a stream)
-    data: bytes = b""    # standalone fMP4 (init + fragments); empty for time-based windows
+    data: bytes = b""  # standalone fMP4 (init + fragments); empty for time-based windows
     fragments: int = 0
     closed_at: float = 0.0  # time.monotonic() when the window was complete
-    trim_s: float = 0.0     # leading seconds to skip when decoding an overlapping fragment
+    trim_s: float = 0.0  # leading seconds to skip when decoding an overlapping fragment
 
     @property
     def length_s(self):
@@ -109,7 +109,7 @@ def _video_track(moov):
             continue
         hdlr = _child(moov, mdia[0], mdia[1], b"hdlr")
         mdhd = _child(moov, mdia[0], mdia[1], b"mdhd")
-        if not hdlr or not mdhd or moov[hdlr[0] + 8:hdlr[0] + 12] != b"vide":
+        if not hdlr or not mdhd or moov[hdlr[0] + 8 : hdlr[0] + 12] != b"vide":
             continue
         v = moov[tkhd[0]]
         track_id = struct.unpack_from(">I", moov, tkhd[0] + (20 if v == 1 else 12))[0]
@@ -145,20 +145,20 @@ class Chunker:
         self.lengths = lengths
         self.overlap_s = max(0.0, float(overlap_s or 0.0))
         self.on_window = on_window
-        self.clock = clock          # time.monotonic, injectable for tests
-        self.enabled = True         # False once the body turns out not to be a fragmented MP4
-        self.windows = 0            # windows handed over so far
+        self.clock = clock  # time.monotonic, injectable for tests
+        self.enabled = True  # False once the body turns out not to be a fragmented MP4
+        self.windows = 0  # windows handed over so far
         self._buf = bytearray()
         self._init = b""
         self._moov_seen = False
-        self._track = None          # (track_id, timescale)
-        self._origin = None         # tfdt (seconds) of the first fragment
-        self._moof = None           # moof waiting for its mdat
+        self._track = None  # (track_id, timescale)
+        self._origin = None  # tfdt (seconds) of the first fragment
+        self._moof = None  # moof waiting for its mdat
         self._moof_t = None
-        self._last_t = None         # start of the previous fragment
-        self._gap = None            # duration of the previous fragment, used as an estimate
-        self._win = None            # open window: [mode, start_s, [(rel_s, data)]]
-        self._history = []          # recent [(start_s, end_s, data)] for overlapping windows
+        self._last_t = None  # start of the previous fragment
+        self._gap = None  # duration of the previous fragment, used as an estimate
+        self._win = None  # open window: [mode, start_s, [(rel_s, data)]]
+        self._history = []  # recent [(start_s, end_s, data)] for overlapping windows
 
     def _disable(self, why):
         if self.enabled:
@@ -262,22 +262,32 @@ class Chunker:
         overlap_frags = []
         if self.overlap_s and self._history:
             want_start = max(0.0, start - self.overlap_s)
-            overlap_frags = [(fs, fe, fd) for fs, fe, fd in self._history
-                             if fe > want_start + EPS and fs < start - EPS]
+            overlap_frags = [(fs, fe, fd) for fs, fe, fd in self._history if fe > want_start + EPS and fs < start - EPS]
             if overlap_frags:
                 win_start = want_start
                 trim_s = max(0.0, want_start - overlap_frags[0][0])
 
         all_frags = [fd for _, _, fd in overlap_frags] + [fd for _, fd in frags]
-        w = Window(self.windows, mode, round(win_start, 3), None if end is None else round(end, 3),
-                   self._init + b"".join(all_frags), len(all_frags), self.clock(), trim_s=round(trim_s, 3))
+        w = Window(
+            self.windows,
+            mode,
+            round(win_start, 3),
+            None if end is None else round(end, 3),
+            self._init + b"".join(all_frags),
+            len(all_frags),
+            self.clock(),
+            trim_s=round(trim_s, 3),
+        )
         self.windows += 1
 
         if self.overlap_s:
             timed = [(i, fs) for i, (fs, _) in enumerate(frags) if fs is not None]
             for idx, (pos, fs) in enumerate(timed):
-                fe = timed[idx + 1][1] if idx + 1 < len(timed) else (
-                    end if end is not None else (fs + self._gap if self._gap else fs))
+                fe = (
+                    timed[idx + 1][1]
+                    if idx + 1 < len(timed)
+                    else (end if end is not None else (fs + self._gap if self._gap else fs))
+                )
                 # Include any trailing non-video fragments that belong to this fragment
                 end_pos = timed[idx + 1][0] if idx + 1 < len(timed) else len(frags)
                 chunk = b"".join(d for _, d in frags[pos:end_pos])
@@ -295,4 +305,3 @@ class Chunker:
             self._close(self._last_t + self._gap if self._gap else None)
         if self.enabled and self.windows == 0:
             self._disable("no fragments")
-

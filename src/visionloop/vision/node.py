@@ -13,7 +13,7 @@ log = logging.getLogger(__name__)
 PROMPT_TEMPLATE = "{segment}An object detector checked this clip:\n{detection_summary}"
 SEGMENT_TEMPLATE = "This clip is {start}-{end} of a longer recording ({mode_hint}).\n"
 MODE_HINTS = {"batch": "recorded earlier, not live", "realtime": "live video"}
-OVERLAP_GAP_S = 0.5   # the most a segment may start after the previous one ends and still overlap it
+OVERLAP_GAP_S = 0.5  # the most a segment may start after the previous one ends and still overlap it
 
 
 def _segment_name(seg):
@@ -55,9 +55,22 @@ class VisionNode(Node):
     previous segment counts whether or not it was detected, described or skipped, as long as it
     ends where this one starts (within `OVERLAP_GAP_S`). `max_frames` caps the frames of both."""
 
-    def __init__(self, model, system_prompt, *, prompt_template=PROMPT_TEMPLATE, segment_template=SEGMENT_TEMPLATE,
-                 mode_hints=None, max_new_tokens=200, max_frames=32, max_px=448, only_detected=True,
-                 skip_if_busy=True, throttle=None, overlap_s=0.0):
+    def __init__(
+        self,
+        model,
+        system_prompt,
+        *,
+        prompt_template=PROMPT_TEMPLATE,
+        segment_template=SEGMENT_TEMPLATE,
+        mode_hints=None,
+        max_new_tokens=200,
+        max_frames=32,
+        max_px=448,
+        only_detected=True,
+        skip_if_busy=True,
+        throttle=None,
+        overlap_s=0.0,
+    ):
         self.model = model
         self.system_prompt = system_prompt
         self.prompt_template = prompt_template
@@ -70,7 +83,7 @@ class VisionNode(Node):
         self.throttle = throttle if throttle is not None else (SkipIfBusy() if skip_if_busy else None)
         self.skipped = 0
         self.overlap_s = max(0.0, float(overlap_s or 0.0))
-        self._previous = None   # the last DetectionResult with decoded frames, for the overlap
+        self._previous = None  # the last DetectionResult with decoded frames, for the overlap
 
     def setup(self):
         self.subscribe(DetectionResult, self.on_detection)
@@ -110,8 +123,11 @@ class VisionNode(Node):
                 seg.timings["vision_overlap_s"] = round(overlap, 2)
             max_new = self.max_new_tokens
             end = seg.end_s if seg.end_s is not None else seg.start_s + seg.duration_s
-            segment = self.segment_template.format(start=fmt_time(max(0.0, seg.start_s - overlap)), end=fmt_time(end),
-                                                   mode_hint=self.mode_hints.get(seg.mode, seg.mode))
+            segment = self.segment_template.format(
+                start=fmt_time(max(0.0, seg.start_s - overlap)),
+                end=fmt_time(end),
+                mode_hint=self.mode_hints.get(seg.mode, seg.mode),
+            )
             if isinstance(max_new, dict):
                 max_new = max_new.get(seg.mode, max(max_new.values()))
             prompt = self.prompt_template.format(segment=segment, detection_summary=detection.summary())
@@ -127,8 +143,11 @@ class VisionNode(Node):
         tail, overlap = [], 0.0
         if self.overlap_s and previous is not None and previous.segment is not seg:
             prev_seg = previous.segment
-            prev_end = None if prev_seg is None else (
-                prev_seg.end_s if prev_seg.end_s is not None else prev_seg.start_s + prev_seg.duration_s)
+            prev_end = (
+                None
+                if prev_seg is None
+                else (prev_seg.end_s if prev_seg.end_s is not None else prev_seg.start_s + prev_seg.duration_s)
+            )
             if prev_end is not None and 0 <= seg.start_s - prev_end <= OVERLAP_GAP_S:
                 cut = prev_seg.duration_s - self.overlap_s
                 tail = [f for f, t in zip(prev_seg.frames, prev_seg.times, strict=False) if t >= cut]
@@ -144,13 +163,19 @@ class VisionNode(Node):
         VisionResult is published (queued)."""
         started = time.monotonic()
         try:
-            text, stats = await asyncio.to_thread(self.model.describe, frames, fps, system_prompt, prompt,
-                                                  max_new_tokens=max_new)
+            text, stats = await asyncio.to_thread(
+                self.model.describe, frames, fps, system_prompt, prompt, max_new_tokens=max_new
+            )
         finally:
             if self.throttle is not None:
                 self.throttle.release()
         seg.timings["vision_s"] = round(time.monotonic() - started, 2)
         seg.timings["vision_tokens"] = stats
-        log.info("Description of segment %s (%.2fs, %d frames): %s", _segment_name(seg), time.monotonic() - started,
-                 len(frames), text[:200])
+        log.info(
+            "Description of segment %s (%.2fs, %d frames): %s",
+            _segment_name(seg),
+            time.monotonic() - started,
+            len(frames),
+            text[:200],
+        )
         self.publish(VisionResult(text, seg, detection))

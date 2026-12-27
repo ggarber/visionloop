@@ -39,9 +39,16 @@ class SlowDescriber(Model):
 
 
 def detection(i, seconds=4.0):
-    seg = MediaSegment(i, "realtime", i * seconds, (i + 1) * seconds,
-                       frames=[Image.new("RGB", (32, 32))] * 4, times=[0.0, 1.0, 2.0, 3.0],
-                       duration_s=seconds, fps=1.0)
+    seg = MediaSegment(
+        i,
+        "realtime",
+        i * seconds,
+        (i + 1) * seconds,
+        frames=[Image.new("RGB", (32, 32))] * 4,
+        times=[0.0, 1.0, 2.0, 3.0],
+        duration_s=seconds,
+        fps=1.0,
+    )
     return DetectionResult(True, 0.9, {"person": 0.9}, ["person"], {}, seconds, segment=seg)
 
 
@@ -62,17 +69,21 @@ class VisionNodeBackgroundTest(unittest.TestCase):
         g = Graph([Recorder(log), vision])
         with self.assertLogs("visionloop.vision.node", "WARNING") as logs:
             g.push(detection(0))
-            g.push(detection(1))         # arrives while #0 is being described: skipped
+            g.push(detection(1))  # arrives while #0 is being described: skipped
             g.end(10)
         g.close(5)
         # the graph didn't wait for the description: #1's detection was handled before #0's result
         self.assertEqual(log, [("detection", 0), ("detection", 1), ("vision", 0), ("end", None)])
         self.assertEqual(len(model.described), 1)
         self.assertEqual(vision.skipped, 1)
-        self.assertEqual(logs.output, [
-            "WARNING:visionloop.vision.node:VisionNode skipped segment #1 (00:04-00:08): "
-            "still describing segment #0 (00:00-00:04)"])
-        self.assertNotIn(threading.main_thread().name, model.threads)   # describe ran on a worker thread
+        self.assertEqual(
+            logs.output,
+            [
+                "WARNING:visionloop.vision.node:VisionNode skipped segment #1 (00:04-00:08): "
+                "still describing segment #0 (00:00-00:04)"
+            ],
+        )
+        self.assertNotIn(threading.main_thread().name, model.threads)  # describe ran on a worker thread
 
     def test_end_waits_for_the_description_so_the_agent_sees_it(self):
         model, answers = SlowDescriber(0.3), []
@@ -80,7 +91,7 @@ class VisionNodeBackgroundTest(unittest.TestCase):
         g = Graph([agent, VisionNode(model, "Describe.")])
         g.subscribe(AgentResult, answers.append)
         g.push(detection(0))
-        g.end(10)                     # End is queued right after: it must wait for the description
+        g.end(10)  # End is queued right after: it must wait for the description
         g.close(5)
         self.assertEqual(len(answers), 1)
         self.assertIn("<perception", model.timeline)
@@ -113,7 +124,7 @@ class VisionNodeBackgroundTest(unittest.TestCase):
         g.subscribe(VisionResult, out.append)
         with self.assertLogs("visionloop.vision.node", "WARNING") as logs:
             g.push(detection(0))
-            g.push(detection(1))          # within 10 s of #0: skipped
+            g.push(detection(1))  # within 10 s of #0: skipped
             g.end(5)
             clock[0] = 12.0
             g.push(detection(2))
@@ -131,8 +142,9 @@ class VisionNodeBackgroundTest(unittest.TestCase):
         g.end(5)
         self.assertFalse(vision.throttle.busy)
         g.close(5)
-        self.assertEqual([(e.node, e.segment.index, e.message) for e in errors],
-                         [("VisionNode", 0, "RuntimeError: model down")])
+        self.assertEqual(
+            [(e.node, e.segment.index, e.message) for e in errors], [("VisionNode", 0, "RuntimeError: model down")]
+        )
 
     def test_cancel_drops_the_description_in_progress(self):
         model, out = SlowDescriber(0.3), []
@@ -165,11 +177,17 @@ class FrameCounter(Model):
 def window(i, detected=True, seconds=4.0, start=None, frames=4):
     start = i * seconds if start is None else start
     times = [k * seconds / frames for k in range(frames)]
-    seg = MediaSegment(i, "realtime", start, start + seconds,
-                       frames=[Image.new("RGB", (32, 32), (i, 0, 0))] * frames, times=times,
-                       duration_s=seconds, fps=frames / seconds)
-    return DetectionResult(detected, 0.9 if detected else 0.1, {"person": 0.9}, ["person"], {}, seconds,
-                           segment=seg)
+    seg = MediaSegment(
+        i,
+        "realtime",
+        start,
+        start + seconds,
+        frames=[Image.new("RGB", (32, 32), (i, 0, 0))] * frames,
+        times=times,
+        duration_s=seconds,
+        fps=frames / seconds,
+    )
+    return DetectionResult(detected, 0.9 if detected else 0.1, {"person": 0.9}, ["person"], {}, seconds, segment=seg)
 
 
 class VisionNodeOverlapTest(unittest.TestCase):
@@ -195,7 +213,7 @@ class VisionNodeOverlapTest(unittest.TestCase):
         self.assertEqual([c[0] for c in model.calls], [4, 6])
         self.assertIn("This clip is 00:00-00:04", model.calls[0][2])
         self.assertIn("This clip is 00:02-00:08", model.calls[1][2])
-        self.assertEqual(model.calls[1][1], 1.0)   # 6 frames over 6 s
+        self.assertEqual(model.calls[1][1], 1.0)  # 6 frames over 6 s
         self.assertEqual(w1.segment.timings["vision_overlap_s"], 2.0)
         self.assertNotIn("vision_overlap_s", w0.segment.timings)
 
@@ -203,7 +221,7 @@ class VisionNodeOverlapTest(unittest.TestCase):
         model = FrameCounter()
         node = VisionNode(model, "Describe.", skip_if_busy=False, overlap_s=4.0)
         self.run_windows(node, [window(0, detected=False), window(1)])
-        self.assertEqual([c[0] for c in model.calls], [8])   # #0 isn't described, but #1 sees it
+        self.assertEqual([c[0] for c in model.calls], [8])  # #0 isn't described, but #1 sees it
         self.assertIn("This clip is 00:00-00:08", model.calls[0][2])
 
     def test_no_overlap_across_a_gap(self):

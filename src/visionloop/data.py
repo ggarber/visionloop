@@ -27,6 +27,7 @@ class Event:
     publishes itself (Begin, End, Error), or None when the app pushed it without saying. It is set
     once, by the first publish or push, keyword-only, and kept out of repr, equality and the
     transport codec. A node never receives the events it published itself."""
+
     source: Any = field(default=None, kw_only=True, repr=False, compare=False)
 
 
@@ -37,15 +38,16 @@ class MediaSegment(Event):
     `path` is a standalone video file of just this segment (`cut=False`), or the whole video,
     from which `start_s`..`end_s` is cut when it's decoded (`cut=True`). `mode` is BATCH for
     recorded video and REALTIME for live video. `timings` collects each node's step times."""
+
     index: int
     mode: str
     start_s: float
-    end_s: float | None = None       # None until known (the last segment of a stream)
+    end_s: float | None = None  # None until known (the last segment of a stream)
     path: str = ""
     cut: bool = False
     fragments: int = 0
-    closed_at: float = 0.0              # time.monotonic() when the segment was complete
-    trim_s: float = 0.0                 # leading seconds to skip when decoding an overlapping fragment
+    closed_at: float = 0.0  # time.monotonic() when the segment was complete
+    trim_s: float = 0.0  # leading seconds to skip when decoding an overlapping fragment
     timings: dict = field(default_factory=dict)
     frames: list = field(default_factory=list, repr=False, compare=False)
     times: list = field(default_factory=list, repr=False, compare=False)
@@ -94,11 +96,13 @@ class MediaSegment(Event):
         self.timings["queued_s"] = round(time.monotonic() - self.closed_at, 2)
         started = time.monotonic()
         if self.cut:
-            decoded = await asyncio.to_thread(frames.extract, self.path, start=self.start_s, length=self.length_s,
-                                              **opts)
+            decoded = await asyncio.to_thread(
+                frames.extract, self.path, start=self.start_s, length=self.length_s, **opts
+            )
         elif self.trim_s:
-            decoded = await asyncio.to_thread(frames.extract, self.path, start=self.trim_s, length=self.length_s,
-                                              **opts)
+            decoded = await asyncio.to_thread(
+                frames.extract, self.path, start=self.trim_s, length=self.length_s, **opts
+            )
         else:
             decoded = await asyncio.to_thread(frames.extract, self.path, known_duration=self.length_s, **opts)
         self.timings["decode_s"] = round(time.monotonic() - started, 2)
@@ -110,8 +114,14 @@ class MediaSegment(Event):
             self.duration_s = decoded.duration_s
             self.fps = decoded.fps
             return self
-        return dataclasses.replace(self, frames=decoded.frames, times=decoded.times,
-                                   duration_s=decoded.duration_s, fps=decoded.fps, source=self.source)
+        return dataclasses.replace(
+            self,
+            frames=decoded.frames,
+            times=decoded.times,
+            duration_s=decoded.duration_s,
+            fps=decoded.fps,
+            source=self.source,
+        )
 
 
 @dataclass(eq=False)
@@ -120,6 +130,7 @@ class ReleasedSegment(Event):
     (`segment.mode` BATCH), then the live ones (REALTIME) until nothing is detected for a while.
     It's its own type so a TransportNode can send just these and not every captured segment;
     the peer receives a plain MediaSegment."""
+
     segment: MediaSegment
 
 
@@ -133,29 +144,40 @@ class DetectionResult(Event):
     it decoded before publishing, so every published DetectionResult has its segment. Received over
     a transport, `segment` is rebuilt from its metadata (index, mode, start, end, timings), without
     the media or frames."""
+
     detected: bool
     probability: float
     label_probabilities: dict
     targets: list
-    answers: dict                       # the detector's raw output
+    answers: dict  # the detector's raw output
     duration_s: float
     frame_times_s: list = field(default_factory=list)
-    segment: MediaSegment = None        # always set once published (see above)
+    segment: MediaSegment = None  # always set once published (see above)
 
     def to_dict(self):
-        return {"detected": self.detected, "probability": self.probability,
-                "label_probabilities": self.label_probabilities, "targets": self.targets,
-                "answers": self.answers, "duration_s": self.duration_s, "frame_times_s": self.frame_times_s}
+        return {
+            "detected": self.detected,
+            "probability": self.probability,
+            "label_probabilities": self.label_probabilities,
+            "targets": self.targets,
+            "answers": self.answers,
+            "duration_s": self.duration_s,
+            "frame_times_s": self.frame_times_s,
+        }
 
     def _top(self):
-        return sorted(((p, label) for label, p in self.label_probabilities.items() if label in self.targets),
-                      reverse=True)
+        return sorted(
+            ((p, label) for label, p in self.label_probabilities.items() if label in self.targets), reverse=True
+        )
 
     def objects(self, min_p=0.05):
         """Target labels with P >= min_p, most likely first, as {label, confidence, box, tags}.
         box and tags are None and [] for detectors that don't localize."""
-        return [{"label": label, "confidence": round(p, 4), "box": None, "tags": []}
-                for p, label in self._top() if p >= min_p]
+        return [
+            {"label": label, "confidence": round(p, 4), "box": None, "tags": []}
+            for p, label in self._top()
+            if p >= min_p
+        ]
 
     def short(self):
         """'person (p=0.93), box (p=0.10)' or 'nothing detected (p=0.08)'."""
@@ -175,14 +197,16 @@ class VisionResult(Event):
     """A model's description of a segment. `segment` is the MediaSegment described: the same object
     as `detection.segment`. The VisionNode always sets both. Over a transport, `segment` is
     rebuilt from its metadata, without the media."""
+
     text: str
-    segment: MediaSegment = None        # always set once published
+    segment: MediaSegment = None  # always set once published
     detection: DetectionResult | None = None
 
 
 @dataclass(eq=False)
 class ContextUpdate(Event):
     """The AgentNode's context line for a segment (published again when the line changes)."""
+
     line: str
     segment: MediaSegment | None = None
 
@@ -205,15 +229,17 @@ class ToolResponse(Event):
 @dataclass(eq=False)
 class AgentResult(Event):
     """The AgentNode's answer once the stream ended: its final text and the tools it called."""
+
     text: str
-    tool_calls: list                    # [{name, arguments, result}]
-    stats: dict = field(default_factory=dict)   # llm_s, tokens (per turn), tools_s
+    tool_calls: list  # [{name, arguments, result}]
+    stats: dict = field(default_factory=dict)  # llm_s, tokens (per turn), tools_s
 
 
 @dataclass(eq=False)
 class Begin(Event):
     """The stream starts. Published by the Graph only, once, right before the first item it handles (nodes can set
     up per stream). `graph` is the graph's name; `started_at` the wall-clock time (time.time())."""
+
     graph: str = ""
     started_at: float = 0.0
 
@@ -224,6 +250,7 @@ class End(Event):
     stream wasn't ended), after every item queued before it: the AgentNode answers, buffers
     release, nodes finish. A TransportNode can send it to the peer (`send=[..., End]`), where it
     sets `link.ended` instead of being published. `graph` is the name of the graph that ended."""
+
     graph: str = ""
 
 
@@ -231,6 +258,7 @@ class End(Event):
 class Error(Event):
     """A node's handler raised. `data` is what it was handling, `segment` the segment it was
     about (None for errors not tied to one, such as the AgentNode's answer)."""
+
     node: str
     data: Any
     exception: BaseException
