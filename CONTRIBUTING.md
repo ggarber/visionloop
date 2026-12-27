@@ -10,7 +10,7 @@ make check           # lint, tests, examples, docs, package: what CI runs
 
 | command | what |
 |---|---|
-| `make lint` / `make fix` | ruff (rules in `pyproject.toml`), and every example compiles |
+| `make lint` / `make fix` | ruff and black formatting checks (rules in `pyproject.toml`), and every example compiles |
 | `make test` | unit tests: no GPU, models or API keys |
 | `make examples` | the examples end to end (`scripts/run_examples.py`); the OpenAI ones only with `OPENAI_API_KEY` |
 | `make docs` / `make docs-serve` | the docs site (MkDocs, strict) |

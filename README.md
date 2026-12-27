@@ -55,12 +55,12 @@ Graph (one dispatch thread, running an asyncio loop):
 | `detection/` | `Detector` interface and `Query` (labels, targets, threshold). `LayaDetector` (local), `YoloDetector` (local, OpenCV, COCO classes), `OpenAIDetector` (OpenAI API, JSON probabilities per label). `DetectionNode(query, detector=YoloDetector())`: decodes each segment, publishes the clip and the detection; `query` is a `Query` or object names (`["person", "dog"]`) |
 | `models/` | `Model` interface (`chat`, `generate`, `describe`), shared by the VisionNode and the AgentNode. `HostedModel`: Qwen3.5 with transformers in this process, with its `<tool_call>` parser. `OpenAIModel`: OpenAI chat completions, or any compatible server |
 | `vision/` | `VisionNode(model, system_prompt)`: describes the segments where something was detected, in the background; a segment detected while a description is in progress is skipped, with a warning (`skip_if_busy=False` describes them all). One prompt, the system prompt (what to describe); the user message is built from the clip |
-| `agent/` | `AgentNode(model, system_prompt)`: keeps the context and, at the end, runs the tool loop. One prompt, the system prompt; the user message is the context's timeline. `Context`: tagged lines per window, compacted into a running summary (`llm_summarizer`). `Tool` / `Toolset` |
+| `agent/` | `AgentNode(model, system_prompt)`: keeps the context and, at the end, runs the tool loop. One prompt, the system prompt; the user message is the context's timeline. `Context`: tagged lines per window, compacted into a running summary (`llm_summarizer`). `Tool`, `@tool`, `Toolset`, `graph_tools` |
 | `memory/` | `Memory` interface (`add`, `search`, `clear`) and `ChromaMemory` (Chroma in-process, persistent in a folder): what an `AgentNode` keeps across sessions |
 | `transport/` | `TransportNode`: one graph in two processes, over a WebSocket |
 | `client.py` | `Client` and the `visionloop-client` command: MediaSource ► RingBuffer ► DetectionNode ► TransportNode |
 | `notify.py` | `Notifier`: throttles what an agent sends (at most N per video, no near-duplicates) and fans it out to channels (`WebhookChannel`, `CallbackChannel`) |
-| `utils/` | helpers for any node: throttles (`SkipIfBusy`, `MinInterval`, `Throttle`) that decide whether work may start now or is skipped |
+| `utils/` | helpers for any node: throttles (`SkipIfBusy`, `MinInterval`, `EveryN`, `Throttle`) that decide whether work may start now or is skipped |
 | `device.py` | picks cuda, mps or cpu |
 
 ## Models and credentials
@@ -110,7 +110,7 @@ Each node takes one prompt, its system prompt, as in Pipecat's LLM step (one sys
 
 ## Examples
 
-[`examples/getting_started/`](examples/getting_started/) runs in one process. The others are a `server.py` (the analysis) and a `client.py` (the camera, or `--source video.mp4`):
+[`examples/getting_started/`](examples/getting_started/) runs in one process, as do [`examples/memory/`](examples/memory/) and [`examples/reconfigure_graph/`](examples/reconfigure_graph/). The others are a `server.py` (the analysis) and a `client.py` (the camera, or `--source video.mp4`):
 
 - [`basic_agent/`](examples/basic_agent/): the four parts of an agent in their simplest form: a `TransportNode` as input, a `DetectionNode` (YOLO), a `VisionNode` and an `AgentNode` sharing one model (Qwen in-process, or `--model openai`) that summarizes what happened.
 - [`adaptive_vision/`](examples/adaptive_vision/): the agent has a tool that changes the VisionNode's system prompt during the stream, so it decides what the vision model looks for (it plans on each detection, not only at the end).
@@ -120,6 +120,7 @@ Each node takes one prompt, its system prompt, as in Pipecat's LLM step (one sys
 - [`occupancy/`](examples/occupancy/): the client sends its YOLO detections with their boxes; the server counts people per chunk, alerts over a limit and answers with the totals.
 - [`dynamic_tools/`](examples/dynamic_tools/): a planner whose tools change while it runs.
 - [`memory/`](examples/memory/): two sessions in one process, the second recalls the first: with `ChromaMemory` (`vector.py`) or with tools over a JSON file (`facts.py`).
+- [`reconfigure_graph/`](examples/reconfigure_graph/): an `AgentNode` with `graph_tools=True` that throttles `VisionNode` to `EveryN(5)` at runtime using `configure_node`.
 
 ## Documentation
 
@@ -133,7 +134,7 @@ make docs-serve    # live preview at http://127.0.0.1:8000
 ## Development
 
 ```bash
-make check     # lint (ruff), unit tests, the examples end to end, docs, package: what CI runs
+make check     # lint (ruff, black), unit tests, the examples end to end, docs, package: what CI runs
 make test      # only the unit tests: no models, GPU or API keys (the media tests need ffmpeg)
 make test-models  # unit tests + local model tests (Qwen, YOLO); VISIONLOOP_TEST_MODEL overrides the checkpoint
 ```

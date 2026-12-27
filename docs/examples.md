@@ -1,6 +1,6 @@
 # Examples
 
-The examples are in [`examples/`](https://github.com/ggarber/visionloop/tree/main/examples), one folder each. [`getting_started/agent.py`](getting-started.md) and [`memory/`](#memory) run in one process, without a GPU or an API key. Every other folder has a **`server.py`** that runs the agent's analysis and a **`client.py`** that records the camera, or a file with `--source video.mp4`, and sends it over a WebSocket. Start the server first:
+The examples are in [`examples/`](https://github.com/ggarber/visionloop/tree/main/examples), one folder each. [`getting_started/agent.py`](getting-started.md), [`memory/`](#memory) and [`reconfigure_graph/agent.py`](#reconfigure_graph) run in one process, without a GPU or an API key. Every other folder has a **`server.py`** that runs the agent's analysis and a **`client.py`** that records the camera, or a file with `--source video.mp4`, and sends it over a WebSocket. Start the server first:
 
 ```bash
 pip install visionloop
@@ -215,4 +215,18 @@ session tuesday | memories stored: 2
   answer  Movement again; 2 memories recalled.
   recalled (score 0.83): Session answer: Noted for next time. What happened: <detection start="00:00" ...
   recalled (score 0.29): Movement in the second half of the video means the test pattern.
+```
+
+## reconfigure_graph
+
+An `AgentNode` with `graph_tools=True` can inspect the graph (`list_nodes`) and adjust other nodes at runtime (`configure_node`). In this single-process example, when the scene hasn't changed, the agent throttles `VisionNode` to `EveryN(5)` (describing 1 chunk every 5). See [Graph reconfiguration tools](agent.md#graph-reconfiguration-tools-graph_toolstrue).
+
+```bash
+pip install visionloop
+python examples/reconfigure_graph/agent.py
+```
+
+```
+tool   configure_node -> {'node': 'VisionNode', 'enabled': True, 'updated': {'throttle': 'EveryN(5)'}, 'throttle': 'EveryN(5)'}
+answer Throttled VisionNode to 1 chunk every 5.
 ```

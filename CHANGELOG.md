@@ -6,6 +6,12 @@ All notable changes to visionloop (`pip install visionloop`). The format follows
 
 ## Unreleased
 
+## 0.4.1 - 2026-12-28
+
+### Changed
+- Formatted codebase with `black` and added `black --check` to `make lint` and CI.
+- Updated `README.md`, `CLAUDE.md`, `CONTRIBUTING.md`, and `docs/` (`examples.md`, `agent.md`, `development.md`) to reflect `EveryN`, `graph_tools`, `examples/reconfigure_graph/`, `Toolset.update` fields, and `black` formatting checks.
+
 ## 0.4.0 - 2026-12-27
 
 ### Added

@@ -139,7 +139,7 @@ node.tools.clear()
 |---|---|
 | `add(tool, replace=False)` | adds a tool; a name already in the set raises `ValueError` unless `replace` |
 | `remove(name)` | removes it and returns it, or `None` |
-| `update(name, **fields)` | changes `description`, `parameters`, `fn` or `name`, atomically (readers see the old tool or the new one); `KeyError` if missing |
+| `update(name, **fields)` | changes `description`, `parameters`, `fn`, `timeout_secs`, `silent`, `phases` or `name`, atomically (readers see the old tool or the new one); `KeyError` if missing |
 | `clear()` | removes every tool |
 | `get(name)`, `names()`, `name in set`, `len(set)`, `iter(set)` | reading |
 | `tools` | a snapshot `{name: Tool}`; changing it doesn't change the set |
