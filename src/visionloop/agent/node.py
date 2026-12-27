@@ -1,17 +1,20 @@
 """The AgentNode: keeps the context of the stream and answers once it ends, calling tools."""
 
 import asyncio
+import dataclasses
 import inspect
 import json
 import logging
 import time
 import uuid
 from datetime import datetime, timezone
+from typing import Annotated, Any
 
 from ..data import AgentResult, ContextUpdate, DetectionResult, End, Error, ToolRequest, ToolResponse, VisionResult
 from ..graph import Node, prepare
+from ..utils import EveryN, MinInterval, SkipIfBusy
 from .context import Context, _escape
-from .tools import Tool, ToolContext, ToolResult, Toolset
+from .tools import Tool, ToolContext, ToolResult, Toolset, tool
 
 log = logging.getLogger(__name__)
 
@@ -53,6 +56,133 @@ EVENTS = (VisionResult, DetectionResult)
 
 def error_text(error):
     return "could not decode this segment" if isinstance(error.exception, ValueError) else "analysis failed"
+
+
+def _node_info(node):
+    info = {"name": node.name or type(node).__name__, "type": type(node).__name__, "enabled": bool(node.enabled)}
+    if hasattr(node, "throttle"):
+        info["throttle"] = repr(node.throttle)
+    if hasattr(node, "only_detected"):
+        info["only_detected"] = node.only_detected
+    if hasattr(node, "max_frames"):
+        info["max_frames"] = node.max_frames
+    if hasattr(node, "max_new_tokens"):
+        info["max_new_tokens"] = node.max_new_tokens
+    if hasattr(node, "query") and hasattr(node.query, "threshold"):
+        info["threshold"] = node.query.threshold
+    if hasattr(node, "opts") and isinstance(node.opts, dict):
+        info["opts"] = dict(node.opts)
+    return info
+
+
+def _find_node(graph, name):
+    target = str(name).strip()
+    for n in graph.nodes:
+        if n.name == target or type(n).__name__ == target:
+            return n
+    low = target.lower()
+    for n in graph.nodes:
+        if (n.name or "").lower() == low or type(n).__name__.lower() == low:
+            return n
+    return None
+
+
+def _apply_throttle(target, mode, value):
+    if not hasattr(target, "throttle"):
+        raise ValueError("%s does not support throttling" % (target.name or type(target).__name__))
+    kind = str(mode).strip().lower()
+    if kind == "every_n":
+        n = int(value if value is not None else 1)
+        if n < 1:
+            raise ValueError("every_n requires throttle_value >= 1")
+        target.throttle = EveryN(n)
+    elif kind == "min_interval":
+        secs = float(value if value is not None else 1.0)
+        if secs < 0:
+            raise ValueError("min_interval requires throttle_value >= 0")
+        target.throttle = MinInterval(secs)
+    elif kind == "skip_if_busy":
+        target.throttle = SkipIfBusy()
+    elif kind in ("none", "off"):
+        target.throttle = None
+    else:
+        raise ValueError("unknown throttle %r (use every_n, min_interval, skip_if_busy, or none)" % mode)
+
+
+def _apply_setting(target, key, value):
+    type_name = type(target).__name__
+    if type_name == "VisionNode":
+        if key in ("only_detected",):
+            setattr(target, key, bool(value))
+        elif key in ("max_frames", "max_px"):
+            setattr(target, key, int(value))
+        elif key == "overlap_s":
+            target.overlap_s = max(0.0, float(value))
+        elif key == "system_prompt":
+            target.system_prompt = str(value)
+        elif key == "max_new_tokens":
+            target.max_new_tokens = int(value) if not isinstance(value, dict) else value
+        else:
+            raise ValueError("setting %r cannot be changed on %s" % (key, type_name))
+    elif type_name == "DetectionNode":
+        if key == "threshold":
+            target.query = dataclasses.replace(target.query, threshold=float(value))
+        elif key == "fps":
+            target.opts["fps"] = float(value)
+        elif key in ("max_count", "max_px"):
+            target.opts[key] = int(value)
+        else:
+            raise ValueError("setting %r cannot be changed on %s" % (key, type_name))
+    else:
+        raise ValueError("setting %r cannot be changed on %s" % (key, type_name))
+
+
+def graph_tools():
+    """Tools that let an AgentNode inspect and reconfigure other nodes in its Graph (enable or
+    disable filters, change throttling, or adjust safe node settings). Not enabled by default."""
+
+    @tool
+    def list_nodes(ctx: ToolContext):
+        """List the nodes in the current graph with their enabled state, throttle, and settings."""
+        if ctx.node is None or getattr(ctx.node, "graph", None) is None:
+            return {"error": "node is not attached to a graph"}
+        return {"nodes": [_node_info(n) for n in ctx.node.graph.nodes]}
+
+    @tool
+    def configure_node(
+        node: Annotated[str, "Target node name or type, e.g. 'VisionNode' or 'DetectionNode'."],
+        enabled: Annotated[bool | None, "Enable (True) or disable (False) this node/filter."] = None,
+        throttle: Annotated[str | None, "VisionNode throttle: every_n, min_interval, skip_if_busy, or none."] = None,
+        throttle_value: Annotated[float | None, "N for every_n, or seconds for min_interval."] = None,
+        settings: Annotated[dict[str, Any] | None, "Settings dict (e.g. {'threshold': 0.7})."] = None,
+        ctx: ToolContext = None,
+    ):
+        """Reconfigure a node in the graph: enable/disable a filter, change throttling, or update settings."""
+        if ctx.node is None or getattr(ctx.node, "graph", None) is None:
+            return {"error": "node is not attached to a graph"}
+        target = _find_node(ctx.node.graph, node)
+        if target is None:
+            return {"error": "unknown node %r" % node,
+                    "available": [n.name or type(n).__name__ for n in ctx.node.graph.nodes]}
+        if target is ctx.node or isinstance(target, AgentNode):
+            return {"error": "cannot reconfigure AgentNode"}
+        updated = {}
+        if enabled is not None:
+            target.enabled = bool(enabled)
+            updated["enabled"] = target.enabled
+        if throttle is not None:
+            _apply_throttle(target, throttle, throttle_value)
+            updated["throttle"] = repr(target.throttle)
+        if settings:
+            for k, v in settings.items():
+                _apply_setting(target, k, v)
+                updated[k] = v
+        out = {"node": target.name or type(target).__name__, "enabled": bool(target.enabled), "updated": updated}
+        if hasattr(target, "throttle"):
+            out["throttle"] = repr(target.throttle)
+        return out
+
+    return [list_nodes, configure_node]
 
 
 class AgentNode(Node):
@@ -109,7 +239,8 @@ class AgentNode(Node):
     def __init__(self, model, system_prompt, *, events=(VisionResult,), prompt_template=None, toolset=None,
                  context=None, max_turns=4, max_new_tokens=300, thinking=None, require_detection=True,
                  error_text=error_text, memory=None, recall_k=5, memory_tools=True, remember_session=False,
-                 recall_chars=1500, score_threshold=None, memory_namespace=None, phase=None, kv=None):
+                 recall_chars=1500, score_threshold=None, memory_namespace=None, phase=None, kv=None,
+                 graph_tools=False):
         self.events = tuple(events)
         unknown = [e for e in self.events if e not in EVENTS]
         if unknown or not self.events:
@@ -138,9 +269,13 @@ class AgentNode(Node):
         self.kv = kv
         self.recalled = []   # the MemoryItems put in the last prompt
         if memory is not None and memory_tools:
-            for tool in self._memory_tools():
-                if tool.name not in self.tools:
-                    self.tools.add(tool)
+            for t in self._memory_tools():
+                if t.name not in self.tools:
+                    self.tools.add(t)
+        if graph_tools:
+            for t in globals()["graph_tools"]():
+                if t.name not in self.tools:
+                    self.tools.add(t)
 
     def setup(self):
         if DetectionResult in self.events:

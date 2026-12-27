@@ -71,6 +71,8 @@ class DetectionNode(Node):
         prepare(self.detector)
 
     async def on_segment(self, seg):
+        if not self.enabled:
+            return
         seg = await seg.decode(**self.opts)
         started = time.monotonic()
         detection = self.detector.detect(seg, self.query)

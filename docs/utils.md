@@ -20,6 +20,7 @@ They are thread-safe, and count their refusals in `skipped`.
 |---|---|
 | `SkipIfBusy()` | when nothing is running: one piece of work at a time. `busy` says whether one is running, `current` is its key |
 | `MinInterval(seconds, clock=time.monotonic)` | at most once every `seconds`, counted from when the last accepted work started (`release()` does nothing) |
+| `EveryN(n)` | 1 piece of work every `n` calls (the 1st, `(n+1)`th, ...); skips the `n - 1` calls in between |
 | `Throttle()` | always: the base class. Subclass it for a rule of your own |
 
 ```python

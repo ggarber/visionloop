@@ -197,6 +197,7 @@ class Node:
     function or an `async def` coroutine function."""
 
     name = None
+    enabled = True
 
     def attach(self, graph):
         self.graph = graph

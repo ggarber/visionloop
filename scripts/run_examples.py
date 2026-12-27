@@ -40,6 +40,7 @@ EXAMPLES = [
             [r"tool\s+send_alert", r"answer"]),
     Example("memory/facts", ["examples/memory/facts.py"], [r"remember_fact", r"get_fact|list_facts"]),
     Example("memory/vector", ["examples/memory/vector.py"], [r"remember", r"session 2|second"]),
+    Example("reconfigure_graph", ["examples/reconfigure_graph/agent.py"], [r"configure_node", r"EveryN\(5\)"]),
     Example("print_detections",
             ["examples/print_detections/client.py", "--url", "ws://127.0.0.1:{port}", "--source", "{video}"],
             [r"bright"], server=["examples/print_detections/server.py", "--host", "127.0.0.1", "--port", "{port}"]),

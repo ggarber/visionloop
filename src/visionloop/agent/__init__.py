@@ -3,7 +3,8 @@ holds and compacts that context; Tool / Toolset / @tool are what it can call. It
 visionloop.models.Model."""
 
 from .context import Context, llm_summarizer
-from .node import AgentNode
+from .node import AgentNode, graph_tools
 from .tools import Tool, ToolContext, ToolResult, Toolset, tool
 
-__all__ = ["AgentNode", "Context", "Tool", "ToolContext", "ToolResult", "Toolset", "llm_summarizer", "tool"]
+__all__ = ["AgentNode", "Context", "Tool", "ToolContext", "ToolResult", "Toolset", "graph_tools", "llm_summarizer",
+           "tool"]

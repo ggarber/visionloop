@@ -135,6 +135,7 @@ make docs-serve    # live preview at http://127.0.0.1:8000
 ```bash
 make check     # lint (ruff), unit tests, the examples end to end, docs, package: what CI runs
 make test      # only the unit tests: no models, GPU or API keys (the media tests need ffmpeg)
+make test-models  # unit tests + local model tests (Qwen, YOLO); VISIONLOOP_TEST_MODEL overrides the checkpoint
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow, and how docs and releases are published. Changes are listed in [CHANGELOG.md](CHANGELOG.md).

@@ -96,3 +96,33 @@ class MinInterval(Throttle):
 
     def __repr__(self):
         return "MinInterval(%gs)" % self.seconds
+
+
+class EveryN(Throttle):
+    """Accepts 1 piece of work every `n` calls (the 1st, (n+1)th, ...); the `n - 1` calls in
+    between are skipped (`blocked_by` is the last accepted key). `release()` does nothing."""
+
+    def __init__(self, n):
+        n = int(n)
+        if n < 1:
+            raise ValueError("EveryN requires n >= 1, got %r" % n)
+        self.n = n
+        self._lock = threading.Lock()
+        self._count = 0
+        self._last_key = None
+        self.blocked_by = None
+        self.skipped = 0
+
+    def acquire(self, key=None):
+        with self._lock:
+            idx = self._count
+            self._count += 1
+            if idx % self.n != 0:
+                self.blocked_by = self._last_key
+                self.skipped += 1
+                return False
+            self._last_key = key
+            return True
+
+    def __repr__(self):
+        return "EveryN(%d)" % self.n
