@@ -5,7 +5,7 @@ import threading
 import unittest
 
 from visionloop import End, Error, Graph, MediaSegment, Node, VisionResult
-from visionloop.utils import MinInterval, SkipIfBusy, Throttle
+from visionloop.utils import EveryN, MinInterval, SkipIfBusy, Throttle
 
 
 class ThrottleTest(unittest.TestCase):
@@ -62,6 +62,14 @@ class ThrottleTest(unittest.TestCase):
     def test_base_lets_everything_through(self):
         t = Throttle()
         self.assertTrue(all(t.acquire(i) for i in range(3)))
+
+    def test_every_n(self):
+        t = EveryN(5)
+        results = [t.acquire(i) for i in range(10)]
+        self.assertEqual(results, [True, False, False, False, False, True, False, False, False, False])
+        self.assertEqual((t.skipped, t.blocked_by), (8, 5))
+        with self.assertRaises(ValueError):
+            EveryN(0)
 
 
 class TrackTest(unittest.TestCase):

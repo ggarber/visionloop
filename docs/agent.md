@@ -11,7 +11,7 @@ alert = Tool("send_alert", "Notify the owner.", {"type": "object", "properties":
 AgentNode(HostedModel(), "You watch a camera. Call send_alert if a person is there.", toolset=[alert])
 ```
 
-`AgentNode(model, system_prompt, *, events=(VisionResult,), toolset=None, context=None, max_turns=4, max_new_tokens=300, thinking=None, require_detection=True, memory=None, recall_k=5, memory_tools=True, remember_session=False, recall_chars=1500, score_threshold=None, memory_namespace=None, phase=None, kv=None, error_text=..., prompt_template=None)`
+`AgentNode(model, system_prompt, *, events=(VisionResult,), toolset=None, context=None, max_turns=4, max_new_tokens=300, thinking=None, require_detection=True, memory=None, recall_k=5, memory_tools=True, remember_session=False, recall_chars=1500, score_threshold=None, memory_namespace=None, phase=None, kv=None, graph_tools=False, error_text=..., prompt_template=None)`
 
 - **One prompt.** `system_prompt` is the only prompt you write: what the agent is for, what to do and when to call which tool. It follows Pipecat's approach to its LLM step: one system instruction, and the conversation comes from the context. The user message is built from the [context](#context): the timeline inside `<timeline>`, after a short description of the tags, then the [memories](memory.md) when memory is on:
 
@@ -164,6 +164,15 @@ node.tools.add(Tool("check_badge", "Check a badge number.",
 ```
 
 The model is offered `check_badge` first. After a valid badge, its next turn offers `open_gate` instead.
+
+### Graph reconfiguration tools (`graph_tools=True`)
+
+By default (`graph_tools=False`), an `AgentNode` has no tools to modify the graph. Pass `graph_tools=True` (or add `graph_tools()` from `visionloop.agent`) to expose two safe tools:
+
+- `list_nodes()`: inspects nodes in the graph (`name`, `type`, `enabled`, `throttle`, and settings).
+- `configure_node(node, enabled=..., throttle=..., throttle_value=..., settings=...)`: enables/disables a node filter (`enabled=False`), switches `VisionNode` throttling (`every_n`, `min_interval`, `skip_if_busy`, `none`), or updates allowlisted settings (`threshold`, `fps`, `max_count`, `max_px`, `only_detected`, `max_frames`, `max_new_tokens`, `overlap_s`, `system_prompt`). Cannot reconfigure `AgentNode` itself.
+
+See [`examples/reconfigure_graph/agent.py`](https://github.com/ggarber/visionloop/blob/main/examples/reconfigure_graph/agent.py) for an example that throttles `VisionNode` to `EveryN(5)` (1 chunk every 5) when the scene hasn't changed.
 
 ### Tools that change other nodes
 

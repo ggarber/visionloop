@@ -1,5 +1,5 @@
 # visionloop tasks. Tools come from the dependency groups in pyproject.toml (dev, docs).
-.PHONY: check lint fix test examples docs docs-serve build clean
+.PHONY: check lint fix test test-models examples docs docs-serve build clean
 
 check: lint test examples docs build   ## everything CI runs
 
@@ -12,6 +12,9 @@ fix:             ## apply ruff's safe fixes
 
 test:            ## unit tests: no GPU, models or API keys; the media tests need ffmpeg
 	uv run python -m unittest discover tests
+
+test-models:     ## unit tests including local models (Qwen, YOLO); set VISIONLOOP_TEST_MODEL to override
+	VISIONLOOP_TEST_MODELS=1 uv run python -m unittest discover tests
 
 examples:        ## run the examples end to end (the OpenAI ones only with OPENAI_API_KEY)
 	uv run python scripts/run_examples.py

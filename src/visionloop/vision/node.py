@@ -80,6 +80,8 @@ class VisionNode(Node):
         prepare(self.model)
 
     def on_detection(self, detection):
+        if not self.enabled:
+            return
         previous = self._previous
         seg = detection.segment
         if self.overlap_s and seg is not None and seg.frames:

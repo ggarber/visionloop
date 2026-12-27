@@ -451,3 +451,132 @@ class UpgradedToolsTest(unittest.TestCase):
             ["always", "send_alert"],
             ["always", "send_alert"],
         ])
+
+
+class GraphReconfigureToolsTest(unittest.TestCase):
+    def test_graph_tools_disabled_by_default(self):
+        node = AgentNode(FakeModel([]), "system")
+        self.assertNotIn("configure_node", node.tools)
+        self.assertNotIn("list_nodes", node.tools)
+
+    def test_agent_throttles_vision_node_every_5_when_image_unchanged(self):
+        from PIL import Image
+
+        from visionloop.detection import DetectionNode, Detector, Query
+        from visionloop.utils import EveryN
+        from visionloop.vision import VisionNode
+
+        class AlwaysDetected(Detector):
+            def detect(self, clip, query):
+                return DetectionResult(True, 0.9, {"person": 0.9}, ["person"], {}, clip.duration_s, segment=clip)
+
+        class StubVisionModel:
+            def __init__(self):
+                self.described = []
+
+            def describe(self, frames, fps, system, prompt, max_new_tokens=200):
+                self.described.append(len(self.described))
+                return "Unchanged empty hallway.", {"s": 0.0}
+
+        class ThrottleAgentModel:
+            def __init__(self):
+                self.calls = 0
+
+            def chat(self, messages, *, tools=None, **kw):
+                self.calls += 1
+                if self.calls == 1:
+                    return "", [{"id": "g1", "name": "configure_node", "arguments": {
+                        "node": "VisionNode", "throttle": "every_n", "throttle_value": 5,
+                    }}], {"s": 0.0}
+                return "Throttled VisionNode to 1 chunk every 5.", [], {"s": 0.0}
+
+        vision_model = StubVisionModel()
+        detect = DetectionNode(Query({"person": "person", "nothing": "nothing"}, ["person"], 0.5), AlwaysDetected())
+        vision = VisionNode(vision_model, "Describe.", skip_if_busy=False)
+        agent = AgentNode(ThrottleAgentModel(), "Save resources when the image hasn't changed.",
+                          events=EVENTS, graph_tools=True)
+
+        class ReconfigureOnFirstVision(visionloop_Node := __import__("visionloop").Node):
+            def __init__(self):
+                self.ran = False
+
+            def setup(self):
+                self.subscribe(VisionResult, self.on_v)
+
+            async def on_v(self, v):
+                if not self.ran:
+                    self.ran = True
+                    await agent.respond()
+
+        g = Graph([detect, vision, agent, ReconfigureOnFirstVision()])
+        frame = Image.new("RGB", (16, 16), color=(128, 128, 128))
+        def decoded_seg(i):
+            seg = MediaSegment(i, "realtime", i * 2.0, (i + 1) * 2.0, frames=[frame], times=[0.0])
+            seg._decoded[(2.0, 32, 512)] = seg
+            return seg
+
+        # First chunk triggers VisionNode + AgentNode reconfiguration to EveryN(5)
+        g.push(decoded_seg(0))
+        # Wait briefly for the first VisionResult + respond() before pushing the next 10 chunks
+        for _ in range(100):
+            if isinstance(vision.throttle, EveryN):
+                break
+            time.sleep(0.01)
+        self.assertIsInstance(vision.throttle, EveryN)
+        self.assertEqual(vision.throttle.n, 5)
+
+        for i in range(1, 11):
+            g.push(decoded_seg(i))
+        g.close(5)
+
+        # After switching to EveryN(5), 10 chunks -> 2 described (chunks 1 and 6), 8 skipped
+        self.assertEqual(len(vision_model.described), 3)  # seg0 + 2 of the 10 subsequent chunks
+        self.assertEqual(vision.skipped, 8)
+
+    def test_enable_disable_filters_and_safe_settings(self):
+        from PIL import Image
+
+        from visionloop.detection import DetectionNode, Detector, Query
+        from visionloop.vision import VisionNode
+
+        class CountingDetector(Detector):
+            def __init__(self):
+                self.count = 0
+
+            def detect(self, clip, query):
+                self.count += 1
+                return DetectionResult(True, 0.9, {"person": 0.9}, ["person"], {}, clip.duration_s, segment=clip)
+
+        class StubVision:
+            def describe(self, frames, fps, system, prompt, max_new_tokens=200):
+                return "ok", {"s": 0.0}
+
+        detector = CountingDetector()
+        detect = DetectionNode(Query({"person": "person", "nothing": "nothing"}, ["person"], 0.5), detector)
+        vision = VisionNode(StubVision(), "Describe.")
+        agent = AgentNode(FakeModel([]), "s", graph_tools=True)
+        g = Graph([detect, vision, agent])
+
+        # list_nodes works and configure_node disables DetectionNode filter
+        ctx = ToolContext(node=agent)
+        listed = agent.tools.call("list_nodes", {}, context=ctx)
+        self.assertEqual([n["name"] for n in listed["nodes"]], ["DetectionNode", "VisionNode", "AgentNode"])
+
+        res = agent.tools.call("configure_node", {
+            "node": "DetectionNode",
+            "enabled": False,
+            "settings": {"threshold": 0.8},
+        }, context=ctx)
+        self.assertFalse(res["enabled"])
+        self.assertEqual(detect.query.threshold, 0.8)
+
+        frame = Image.new("RGB", (8, 8))
+        g.push(MediaSegment(0, "realtime", 0.0, 2.0, frames=[frame], times=[0.0]))
+        g.close(5)
+        self.assertEqual(detector.count, 0)  # skipped while disabled
+
+        # Unsafe settings or targeting AgentNode are rejected
+        err1 = agent.tools.call("configure_node", {"node": "AgentNode", "enabled": False}, context=ctx)
+        self.assertIn("error", err1)
+        err2 = agent.tools.call("configure_node", {"node": "VisionNode", "settings": {"model": "hack"}}, context=ctx)
+        self.assertIn("error", err2)
