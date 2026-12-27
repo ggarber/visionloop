@@ -6,9 +6,12 @@ All notable changes to visionloop (`pip install visionloop`). The format follows
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-27
+
 ### Added
-- `AgentNode(..., graph_tools=False)` and `visionloop.agent.graph_tools()`: opt-in `list_nodes` and `configure_node` tools to enable/disable node filters (`Node.enabled`), switch `VisionNode` throttling (`EveryN`, `MinInterval`, `SkipIfBusy`, `none`), and update safe node settings at runtime.
+- `AgentNode(..., graph_tools=False)` and `visionloop.agent.graph_tools()`: opt-in `list_nodes` and `configure_node` tools to enable/disable node filters (`Node.enabled`), switch `VisionNode` throttling (`EveryN`, `MinInterval`, `SkipIfBusy`, `none`), and update safe node settings at runtime, plus `examples/reconfigure_graph/agent.py`.
 - `EveryN(n)` throttle in `visionloop.utils`.
+- Added unit tests for graph reconfiguration, `EveryN` throttling, and local model/end-to-end checks (`tests/test_local_models.py`).
 
 ## 0.3.0 - 2026-12-27
 
