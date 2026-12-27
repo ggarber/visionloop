@@ -6,7 +6,7 @@ visionloop: agents that watch video, as a graph of nodes. Read [README.md](READM
 
 ```bash
 make check       # all of the below: what CI runs (.github/workflows/ci.yml)
-make lint        # ruff (rules in pyproject.toml; no `ruff format`, the code keeps its own layout)
+make lint        # ruff + black --check (rules in pyproject.toml), and every example and script compiles
 make test        # unit tests: no GPU or models; the media tests need ffmpeg
 make examples    # scripts/run_examples.py: every example that needs no GPU, end to end
 make docs        # MkDocs, strict: HTML into site/

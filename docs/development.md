@@ -5,7 +5,7 @@
 You need Python 3.10+, [uv](https://docs.astral.sh/uv/) and ffmpeg. `make check` runs what CI runs:
 
 ```bash
-make lint        # ruff (rules in pyproject.toml), and every example compiles
+make lint        # ruff and black --check (rules in pyproject.toml), and every example compiles
 make test        # unit tests: no models, GPU or API keys; the media tests need ffmpeg
 make test-models # unit tests + local model tests (Qwen, YOLO); VISIONLOOP_TEST_MODEL overrides the checkpoint
 make examples    # the examples end to end (scripts/run_examples.py)
