@@ -348,7 +348,7 @@ class Toolset:
             if t.timeout_secs is not None:
                 return await asyncio.wait_for(coro, timeout=t.timeout_secs)
             return await coro
-        except TimeoutError:
+        except (TimeoutError, asyncio.TimeoutError):
             log.warning("Tool %s timed out after %ss", name, t.timeout_secs)
             return {"error": "tool %s timed out after %ss" % (name, t.timeout_secs)}
         except Exception as e:
