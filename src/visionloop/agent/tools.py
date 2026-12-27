@@ -11,9 +11,10 @@ import dataclasses
 import inspect
 import logging
 import threading
+import types
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Annotated, Any, get_args, get_origin, get_type_hints
+from typing import Annotated, Any, Union, get_args, get_origin, get_type_hints
 
 log = logging.getLogger(__name__)
 
@@ -38,8 +39,11 @@ class ToolResult:
 def _is_tool_context_type(annotation):
     if annotation is ToolContext:
         return True
-    if get_origin(annotation) is Annotated:
-        return get_args(annotation)[0] is ToolContext
+    origin = get_origin(annotation)
+    if origin is Annotated:
+        return _is_tool_context_type(get_args(annotation)[0])
+    if origin is types.UnionType or origin is Union:
+        return any(_is_tool_context_type(a) for a in get_args(annotation) if a is not type(None))
     return False
 
 
