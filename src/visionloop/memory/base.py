@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 class MemoryItem:
     """One thing a Memory returned: its `text`, the `metadata` it was stored with, a `score` (higher is
     more relevant; for ChromaMemory the cosine similarity, at most 1) and its `id`."""
+
     text: str
     metadata: dict = field(default_factory=dict)
     score: float = 0.0

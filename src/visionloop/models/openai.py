@@ -25,8 +25,10 @@ def openai_credentials(api_key=None, base_url=None, who="OpenAIModel"):
     the default base URL. Raises ValueError when there is no key."""
     key = api_key or os.environ.get("OPENAI_API_KEY")
     if not key:
-        raise ValueError("%s needs an API key: pass api_key=... or set OPENAI_API_KEY (a server that "
-                         "needs none still wants a non-empty value)" % who)
+        raise ValueError(
+            "%s needs an API key: pass api_key=... or set OPENAI_API_KEY (a server that "
+            "needs none still wants a non-empty value)" % who
+        )
     url = (base_url or os.environ.get("OPENAI_BASE_URL") or DEFAULT_BASE_URL).rstrip("/")
     return key, url
 
@@ -35,8 +37,10 @@ def image_part(image, detail="auto", quality=85):
     """A PIL image as an OpenAI `image_url` content part (inline JPEG)."""
     buf = io.BytesIO()
     image.convert("RGB").save(buf, format="JPEG", quality=quality)
-    return {"type": "image_url", "image_url": {
-        "url": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode(), "detail": detail}}
+    return {
+        "type": "image_url",
+        "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode(), "detail": detail},
+    }
 
 
 class OpenAIModel(Model):
@@ -59,10 +63,14 @@ class OpenAIModel(Model):
         try:
             import httpx
         except ImportError as e:
-            raise ImportError('OpenAIModel needs httpx: pip install httpx') from e
+            raise ImportError("OpenAIModel needs httpx: pip install httpx") from e
         started = time.monotonic()
-        resp = httpx.post(self.base_url + "/chat/completions", timeout=self.timeout_s,
-                          headers={"Authorization": "Bearer " + self._key}, json=dict(body, model=self.model))
+        resp = httpx.post(
+            self.base_url + "/chat/completions",
+            timeout=self.timeout_s,
+            headers={"Authorization": "Bearer " + self._key},
+            json=dict(body, model=self.model),
+        )
         if resp.status_code >= 400:
             try:
                 detail = resp.json().get("error", {}).get("message") or resp.text
@@ -87,16 +95,29 @@ class OpenAIModel(Model):
                         call_id = tc.get("id") or "call_" + uuid.uuid4().hex[:8]
                         pending.append(call_id)
                         args = fn.get("arguments", {})
-                        msg["tool_calls"].append({"id": call_id, "type": "function", "function": {
-                            "name": fn["name"], "arguments": args if isinstance(args, str) else json.dumps(args)}})
+                        msg["tool_calls"].append(
+                            {
+                                "id": call_id,
+                                "type": "function",
+                                "function": {
+                                    "name": fn["name"],
+                                    "arguments": args if isinstance(args, str) else json.dumps(args),
+                                },
+                            }
+                        )
                 out.append(msg)
             elif role == "tool":
                 call_id = m.get("tool_call_id") or (pending.pop(0) if pending else "call_unknown")
                 if call_id in pending:
                     pending.remove(call_id)
                 content = m.get("content")
-                out.append({"role": "tool", "tool_call_id": call_id,
-                            "content": content if isinstance(content, str) else json.dumps(content)})
+                out.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": call_id,
+                        "content": content if isinstance(content, str) else json.dumps(content),
+                    }
+                )
             elif isinstance(m.get("content"), list):
                 parts = []
                 for part in m["content"]:
@@ -104,8 +125,13 @@ class OpenAIModel(Model):
                         if video is None:
                             raise ValueError("a {'type': 'video'} message part needs video=(frames, fps)")
                         frames, fps = video
-                        parts.append({"type": "text", "text": "%d frames of a video, %.2f frames per second, in "
-                                                              "order." % (len(frames), fps)})
+                        parts.append(
+                            {
+                                "type": "text",
+                                "text": "%d frames of a video, %.2f frames per second, in "
+                                "order." % (len(frames), fps),
+                            }
+                        )
                         parts += [image_part(f, self.detail) for f in frames]
                     elif part.get("type") == "image" and "image" in part:
                         parts.append(image_part(part["image"], part.get("detail", self.detail)))
@@ -140,6 +166,11 @@ class OpenAIModel(Model):
             except ValueError:
                 log.warning("openai %s: tool call %s has arguments that aren't JSON", self.model, fn.get("name"))
                 args = {}
-            calls.append({"id": tc.get("id") or "call_" + uuid.uuid4().hex[:8], "name": fn.get("name"),
-                          "arguments": args if isinstance(args, dict) else {"value": args}})
+            calls.append(
+                {
+                    "id": tc.get("id") or "call_" + uuid.uuid4().hex[:8],
+                    "name": fn.get("name"),
+                    "arguments": args if isinstance(args, dict) else {"value": args},
+                }
+            )
         return (message.get("content") or "").strip(), calls, stats

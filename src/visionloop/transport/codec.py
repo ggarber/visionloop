@@ -27,8 +27,8 @@ from ..data import (
     VisionResult,
 )
 
-_CODECS = {}   # name -> (cls, encode, decode)
-_NAMES = {}    # cls -> name
+_CODECS = {}  # name -> (cls, encode, decode)
+_NAMES = {}  # cls -> name
 _ALIASES = {}  # cls -> function turning an instance into an object of a registered type
 
 
@@ -37,8 +37,9 @@ def register(cls, encode=None, decode=None, name=None):
     dataclass fields are sent as they are (they must be JSON-serializable), except `source`, which
     never travels: on the receiving side it is the TransportNode that pushed the event."""
     name = name or cls.__name__
-    encode = encode or (lambda obj: {f.name: getattr(obj, f.name) for f in dataclasses.fields(obj)
-                                     if f.name != "source"})
+    encode = encode or (
+        lambda obj: {f.name: getattr(obj, f.name) for f in dataclasses.fields(obj) if f.name != "source"}
+    )
     decode = decode or (lambda data, ctx: cls(**data))
     _CODECS[name] = (cls, encode, decode)
     _NAMES[cls] = name
@@ -76,10 +77,10 @@ def decode(message, ctx):
         if len(raw) < 4:
             raise ValueError("truncated binary message")
         header_len = int.from_bytes(raw[:4], "big")
-        header = json.loads(raw[4:4 + header_len].decode("utf-8"))
+        header = json.loads(raw[4 : 4 + header_len].decode("utf-8"))
         name = header.get("type")
         data = dict(header.get("data") or {})
-        data["_media"] = raw[4 + header_len:]
+        data["_media"] = raw[4 + header_len :]
     else:
         name = message.get("type")
         data = dict(message.get("data") or {})
@@ -164,8 +165,11 @@ def _decode_detection(data, ctx):
 
 
 def _encode_vision(v):
-    return {"text": v.text, "segment": segment_meta(v.segment),
-            "detection": _encode_detection(v.detection) if v.detection else None}
+    return {
+        "text": v.text,
+        "segment": segment_meta(v.segment),
+        "detection": _encode_detection(v.detection) if v.detection else None,
+    }
 
 
 def _decode_vision(data, ctx):
@@ -185,8 +189,11 @@ register(MediaSegment, _encode_segment, _decode_segment)
 send_as(ReleasedSegment, lambda r: r.segment)
 register(DetectionResult, _encode_detection, _decode_detection)
 register(VisionResult, _encode_vision, _decode_vision)
-register(ContextUpdate, lambda u: {"line": u.line, "segment": segment_meta(u.segment)},
-         lambda d, ctx: ContextUpdate(d["line"], segment_from_meta(d.get("segment"))))
+register(
+    ContextUpdate,
+    lambda u: {"line": u.line, "segment": segment_meta(u.segment)},
+    lambda d, ctx: ContextUpdate(d["line"], segment_from_meta(d.get("segment"))),
+)
 register(ToolRequest)
 register(ToolResponse)
 register(AgentResult)

@@ -22,6 +22,7 @@ log = logging.getLogger(__name__)
 @dataclass
 class ToolContext:
     """Hidden runtime context injected into tools that accept it (not shown in Tool.schema())."""
+
     node: Any = None
     tool_call_id: str | None = None
     turn: int = 0
@@ -32,6 +33,7 @@ class ToolContext:
 class ToolResult:
     """Optional wrapper returned by a tool to control whether the agent continues with another
     LLM turn (`run_llm=False` ends the loop silently after this turn)."""
+
     data: Any = None
     run_llm: bool = True
 
@@ -88,6 +90,7 @@ class Tool:
     """A function the model can call. `parameters` is a JSON Schema; `fn(arguments: dict)` (or
     `fn(arguments, ctx)` when `fn` takes a `ToolContext` or second positional parameter) returns
     something JSON-serializable or a `ToolResult`. `fn` may be synchronous or async."""
+
     name: str
     description: str
     parameters: dict
@@ -101,8 +104,10 @@ class Tool:
             self.phases = tuple(self.phases)
 
     def schema(self):
-        return {"type": "function", "function": {
-            "name": self.name, "description": self.description, "parameters": self.parameters}}
+        return {
+            "type": "function",
+            "function": {"name": self.name, "description": self.description, "parameters": self.parameters},
+        }
 
 
 def _parse_docstring_args(doc):
@@ -158,6 +163,7 @@ def tool(fn=None, *, name=None, description=None, timeout_secs=None, silent=Fals
     Parameters annotated with `ToolContext` are hidden from the schema and injected at runtime.
     Supports both `@tool` and `@tool(name=..., description=..., timeout_secs=..., silent=..., phases=...)`.
     """
+
     def decorate(func):
         from pydantic import ConfigDict, Field, ValidationError, create_model
 
@@ -213,12 +219,15 @@ def tool(fn=None, *, name=None, description=None, timeout_secs=None, silent=Fals
             return {k: getattr(validated, k) for k in fields}
 
         if inspect.iscoroutinefunction(func):
+
             async def wrapped(arguments, ctx=None):
                 kwargs = _validate(arguments)
                 if ctx_param is not None:
                     kwargs[ctx_param] = ctx
                 return await func(**kwargs)
+
         else:
+
             def wrapped(arguments, ctx=None):
                 kwargs = _validate(arguments)
                 if ctx_param is not None:
@@ -320,8 +329,7 @@ class Toolset:
     def schemas(self, phase=None):
         """The tools' schemas, as they are now (filtered to `phase` when given)."""
         with self._lock:
-            return [t.schema() for t in self._tools.values()
-                    if phase is None or t.phases is None or phase in t.phases]
+            return [t.schema() for t in self._tools.values() if phase is None or t.phases is None or phase in t.phases]
 
     def call(self, name, arguments, *, context=None):
         """Synchronous tool call; failures come back as {"error": ...} for the model to read.

@@ -45,21 +45,26 @@ class HostedModelLocalTest(unittest.TestCase):
         self.assertGreater(stats["new"], 0)
 
     def test_chat_tool_call(self):
-        tools = [{
-            "type": "function",
-            "function": {
-                "name": "send_alert",
-                "description": "Send an alert message to the owner.",
-                "parameters": {
-                    "type": "object",
-                    "properties": {"message": {"type": "string"}},
-                    "required": ["message"],
+        tools = [
+            {
+                "type": "function",
+                "function": {
+                    "name": "send_alert",
+                    "description": "Send an alert message to the owner.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {"message": {"type": "string"}},
+                        "required": ["message"],
+                    },
                 },
-            },
-        }]
+            }
+        ]
         _, calls, stats = self.model.chat(
             [
-                {"role": "system", "content": "You are a security assistant. Always use the send_alert tool when asked to alert."},
+                {
+                    "role": "system",
+                    "content": "You are a security assistant. Always use the send_alert tool when asked to alert.",
+                },
                 {"role": "user", "content": "Alert the owner with the message: Motion detected."},
             ],
             tools=tools,
@@ -73,7 +78,8 @@ class HostedModelLocalTest(unittest.TestCase):
     def test_describe_frames(self):
         frames = [Image.new("RGB", (64, 64), (220, 30, 30)) for _ in range(2)]
         text, stats = self.model.describe(
-            frames, 1.0,
+            frames,
+            1.0,
             "Describe the visual content briefly.",
             "What color are these frames?",
             max_new_tokens=32,
@@ -85,17 +91,23 @@ class HostedModelLocalTest(unittest.TestCase):
         frames = [Image.new("RGB", (64, 64), (30, 100, 220)) for _ in range(2)]
         seg = MediaSegment(0, "live", 0.0, 2.0, frames=frames, fps=1.0)
         det = DetectionResult(
-            detected=True, probability=0.9,
+            detected=True,
+            probability=0.9,
             label_probabilities={"person": 0.9, "nothing": 0.1},
-            targets=["person"], answers={}, duration_s=2.0, segment=seg,
+            targets=["person"],
+            answers={},
+            duration_s=2.0,
+            segment=seg,
         )
 
         vision_results = []
         agent_results = []
-        graph = Graph([
-            VisionNode(self.model, "Describe the color of the scene in one short sentence.", max_new_tokens=32),
-            AgentNode(self.model, "Summarize the camera timeline in one short sentence.", max_new_tokens=48),
-        ])
+        graph = Graph(
+            [
+                VisionNode(self.model, "Describe the color of the scene in one short sentence.", max_new_tokens=32),
+                AgentNode(self.model, "Summarize the camera timeline in one short sentence.", max_new_tokens=48),
+            ]
+        )
         graph.subscribe(VisionResult, vision_results.append)
         graph.subscribe(AgentResult, agent_results.append)
         graph.publish(det)

@@ -3,12 +3,14 @@
 
 check: lint test examples docs build   ## everything CI runs
 
-lint:            ## ruff, plus every example and script compiles
+lint:            ## ruff, black --check, plus every example and script compiles
 	uv run --only-group dev ruff check .
+	uv run --only-group dev black --check .
 	uv run python -m py_compile examples/*/*.py scripts/*.py
 
-fix:             ## apply ruff's safe fixes
+fix:             ## apply ruff's safe fixes and format with black
 	uv run --only-group dev ruff check --fix .
+	uv run --only-group dev black .
 
 test:            ## unit tests: no GPU, models or API keys; the media tests need ffmpeg
 	uv run python -m unittest discover tests

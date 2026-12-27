@@ -27,6 +27,8 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - name: ruff (version pinned in the dev group)
         run: uv run --only-group dev ruff check --output-format github .
+      - name: black (version pinned in the dev group)
+        run: uv run --only-group dev black --check --diff .
       - name: examples and scripts compile
         run: uv run --no-project python -m py_compile examples/*/*.py scripts/*.py
 

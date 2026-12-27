@@ -25,8 +25,11 @@ class RulesModel(Model):
     def chat(self, messages, *, tools=None, **kw):
         if messages[-1]["role"] == "tool":
             return "Alerted the owner.", [], {"s": 0.0}
-        lines = [line for line in messages[-1]["content"].splitlines()
-                 if line.startswith("<detection") and "nothing detected" not in line]
+        lines = [
+            line
+            for line in messages[-1]["content"].splitlines()
+            if line.startswith("<detection") and "nothing detected" not in line
+        ]
         if lines:
             return "", [{"id": "c1", "name": "send_alert", "arguments": {"message": "Seen: " + lines[0]}}], {"s": 0.0}
         return "Nothing happened.", [], {"s": 0.0}
@@ -46,20 +49,29 @@ def main():
     elif args.llm == "openai":
         from visionloop.models import OpenAIModel
 
-        model = OpenAIModel(os.environ.get("OPENAI_MODEL", "gpt-4.1-mini"))   # key from OPENAI_API_KEY
+        model = OpenAIModel(os.environ.get("OPENAI_MODEL", "gpt-4.1-mini"))  # key from OPENAI_API_KEY
     else:
         model = RulesModel()
-    alert = Tool("send_alert", "Notify the owner.", {"type": "object", "properties": {"message": {"type": "string"}}},
-                 lambda a: print("server  ALERT     ", a.get("message"), flush=True) or {"delivered": True})
-    link = TransportNode("ws://%s:%d" % (args.host, args.port), server=True,
-                         send=[ContextUpdate, ToolResponse, AgentResult])        # results go back to the client
-    planner = AgentNode(model, "You watch a camera. Call send_alert if something was detected.",
-                        toolset=[alert], events=(VisionResult, DetectionResult),
-                        require_detection=False)   # answer even when nothing was detected
-    graph = Graph([link, planner], name="server")     # received detections reach the AgentNode's context
+    alert = Tool(
+        "send_alert",
+        "Notify the owner.",
+        {"type": "object", "properties": {"message": {"type": "string"}}},
+        lambda a: print("server  ALERT     ", a.get("message"), flush=True) or {"delivered": True},
+    )
+    link = TransportNode(
+        "ws://%s:%d" % (args.host, args.port), server=True, send=[ContextUpdate, ToolResponse, AgentResult]
+    )  # results go back to the client
+    planner = AgentNode(
+        model,
+        "You watch a camera. Call send_alert if something was detected.",
+        toolset=[alert],
+        events=(VisionResult, DetectionResult),
+        require_detection=False,
+    )  # answer even when nothing was detected
+    graph = Graph([link, planner], name="server")  # received detections reach the AgentNode's context
     print("server  listening on ws://%s:%d" % (args.host, args.port), flush=True)
-    link.ended.wait()                                  # the client's End
-    graph.close()                      # End: the AgentNode plans, its AgentResult is sent back, the link closes
+    link.ended.wait()  # the client's End
+    graph.close()  # End: the AgentNode plans, its AgentResult is sent back, the link closes
 
 
 if __name__ == "__main__":

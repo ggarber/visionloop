@@ -21,7 +21,8 @@ def duration(path):
     """Seconds of media in `path`; raises ValueError if it can't be read or has no video."""
     out = subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries", "format=duration:stream=codec_type", "-of", "json", path],
-        capture_output=True, text=True,
+        capture_output=True,
+        text=True,
     )
     if out.returncode != 0:
         raise DecodeError("could not decode video: %s" % out.stderr.strip()[-300:])
@@ -49,10 +50,19 @@ def extract(path, start=None, length=None, known_duration=None, fps=2.0, max_cou
         if length is not None:
             seek += ["-t", "%.3f" % length]
         cmd = [
-            "ffmpeg", "-v", "error", *seek, "-i", path,
-            "-vf", "fps=%f,scale=w=%d:h=%d:force_original_aspect_ratio=decrease"
-                   % (fps, max_px, max_px),
-            "-frames:v", str(max_count), "-q:v", "3", os.path.join(tmp, "%04d.jpg"),
+            "ffmpeg",
+            "-v",
+            "error",
+            *seek,
+            "-i",
+            path,
+            "-vf",
+            "fps=%f,scale=w=%d:h=%d:force_original_aspect_ratio=decrease" % (fps, max_px, max_px),
+            "-frames:v",
+            str(max_count),
+            "-q:v",
+            "3",
+            os.path.join(tmp, "%04d.jpg"),
         ]
         out = subprocess.run(cmd, capture_output=True, text=True)
         files = sorted(glob.glob(os.path.join(tmp, "*.jpg")))
@@ -65,8 +75,17 @@ def extract(path, start=None, length=None, known_duration=None, fps=2.0, max_cou
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     dur = round(dur, 2)
-    return MediaSegment(0, "", 0.0, dur, path=path, frames=frames,
-                        times=[round(i / fps, 2) for i in range(len(frames))], duration_s=dur, fps=fps)
+    return MediaSegment(
+        0,
+        "",
+        0.0,
+        dur,
+        path=path,
+        frames=frames,
+        times=[round(i / fps, 2) for i in range(len(frames))],
+        duration_s=dur,
+        fps=fps,
+    )
 
 
 def pick(clip, n):

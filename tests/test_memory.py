@@ -14,6 +14,7 @@ from visionloop.memory import KVStore, Memory, MemoryItem
 
 try:
     import chromadb  # noqa: F401
+
     HAVE_CHROMA = True
 except ImportError:
     HAVE_CHROMA = False
@@ -70,10 +71,13 @@ class AgentMemoryTest(unittest.TestCase):
         node = AgentNode(model, "system", events=EVENTS, memory=memory, recall_k=1)
         run(node)
         user = model.prompts[0][1]["content"]
-        self.assertTrue(user.startswith("Timeline of the video"))   # the default template
-        self.assertIn('</timeline>\n\nMemories from earlier sessions that may be relevant:\n<memories>\n<memory time="2026-11-01T10:00:00+00:00">The person who visits daily is the '
-                      'postman.</memory>\n</memories>', user)
-        self.assertNotIn("gate", user)                     # recall_k=1
+        self.assertTrue(user.startswith("Timeline of the video"))  # the default template
+        self.assertIn(
+            '</timeline>\n\nMemories from earlier sessions that may be relevant:\n<memories>\n<memory time="2026-11-01T10:00:00+00:00">The person who visits daily is the '
+            "postman.</memory>\n</memories>",
+            user,
+        )
+        self.assertNotIn("gate", user)  # recall_k=1
         self.assertIn("person (p=0.90)", memory.queries[0])  # searched with the timeline
         self.assertEqual([i.text for i in node.recalled], ["The person who visits daily is the postman."])
 
@@ -85,13 +89,20 @@ class AgentMemoryTest(unittest.TestCase):
 
     def test_tools_remember_and_recall(self):
         memory = ListMemory()
-        model = ScriptedModel([
-            ("", [{"id": "1", "name": "remember", "arguments": {"text": "A person in a red coat came at 9."}}]),
-            ("", [{"id": "2", "name": "recall", "arguments": {"query": "red coat"}}]),
-            ("Done.", []),
-        ])
-        node = AgentNode(model, "system", events=EVENTS, memory=memory, toolset=[Tool("send_alert", "", {"type": "object"},
-                                                                      lambda a: {})])
+        model = ScriptedModel(
+            [
+                ("", [{"id": "1", "name": "remember", "arguments": {"text": "A person in a red coat came at 9."}}]),
+                ("", [{"id": "2", "name": "recall", "arguments": {"query": "red coat"}}]),
+                ("Done.", []),
+            ]
+        )
+        node = AgentNode(
+            model,
+            "system",
+            events=EVENTS,
+            memory=memory,
+            toolset=[Tool("send_alert", "", {"type": "object"}, lambda a: {})],
+        )
         result = run(node)
         self.assertEqual(model.offered[0], ["recall", "remember", "send_alert"])
         self.assertEqual(memory.items[0].text, "A person in a red coat came at 9.")
@@ -102,15 +113,23 @@ class AgentMemoryTest(unittest.TestCase):
     def test_memory_tools_off_and_own_tool_kept(self):
         mine = Tool("remember", "mine", {"type": "object"}, lambda a: {"mine": True})
         node = AgentNode(ScriptedModel([]), "system", events=EVENTS, memory=ListMemory(), toolset=[mine])
-        self.assertIs(node.tools.get("remember"), mine)            # not replaced
+        self.assertIs(node.tools.get("remember"), mine)  # not replaced
         self.assertIn("recall", node.tools)
         node = AgentNode(ScriptedModel([]), "system", events=EVENTS, memory=ListMemory(), memory_tools=False)
         self.assertEqual(node.tools.names(), [])
 
     def test_remember_session(self):
         memory = ListMemory()
-        run(AgentNode(ScriptedModel([("A person came to the door.", [])]), "system", events=EVENTS, memory=memory,
-                      remember_session=True, memory_tools=False))
+        run(
+            AgentNode(
+                ScriptedModel([("A person came to the door.", [])]),
+                "system",
+                events=EVENTS,
+                memory=memory,
+                remember_session=True,
+                memory_tools=False,
+            )
+        )
         (item,) = memory.items
         self.assertIn("Session answer: A person came to the door.", item.text)
         self.assertIn("person (p=0.90)", item.text)
@@ -121,8 +140,10 @@ class AgentMemoryTest(unittest.TestCase):
         model = ScriptedModel([("ok", [])])
         node = AgentNode(model, "system", events=EVENTS, prompt_template="{context}")
         run(node)
-        self.assertEqual(model.prompts[0][1]["content"],
-                         '<detection start="00:00" end="00:04" mode="realtime">person (p=0.90)</detection>')
+        self.assertEqual(
+            model.prompts[0][1]["content"],
+            '<detection start="00:00" end="00:04" mode="realtime">person (p=0.90)</detection>',
+        )
         self.assertEqual(model.offered[0], [])
 
     def test_a_failing_memory_does_not_stop_the_answer(self):
@@ -137,10 +158,12 @@ class AgentMemoryTest(unittest.TestCase):
         self.assertNotIn("<memories>", model.prompts[0][1]["content"])
 
     def test_recall_query_strips_xml_and_respects_score_threshold(self):
-        memory = ListMemory([
-            "The person who visits daily is the postman.",
-            "Unrelated fact about weather.",
-        ])
+        memory = ListMemory(
+            [
+                "The person who visits daily is the postman.",
+                "Unrelated fact about weather.",
+            ]
+        )
         model = ScriptedModel([("ok", [])])
         node = AgentNode(model, "system", events=EVENTS, memory=memory, score_threshold=1.0)
         run(node)
@@ -168,8 +191,9 @@ class KVStoreTest(unittest.TestCase):
             kv.set("k1", "v1", namespace="learn")
             kv.set("k2", "v2", namespace="learn")
             kv.set("k3", "v3", namespace="learn")
-            compacted = kv.compact(lambda items: {"summary": ", ".join(sorted(items.values()))},
-                                   namespace="learn", max_items=2)
+            compacted = kv.compact(
+                lambda items: {"summary": ", ".join(sorted(items.values()))}, namespace="learn", max_items=2
+            )
             self.assertTrue(compacted)
             self.assertEqual(kv.items(namespace="learn"), {"summary": "v1, v2, v3"})
 
@@ -180,7 +204,7 @@ class KVStoreTest(unittest.TestCase):
             shutil.rmtree(d, ignore_errors=True)
 
 
-@unittest.skipUnless(HAVE_CHROMA, 'needs chromadb')
+@unittest.skipUnless(HAVE_CHROMA, "needs chromadb")
 class ChromaMemoryTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
@@ -192,9 +216,8 @@ class ChromaMemoryTest(unittest.TestCase):
         from visionloop.memory import ChromaMemory
 
         memory = ChromaMemory(self.dir, collection="test-agent")
-        self.assertEqual(memory.search("anything"), [])            # empty: no error
-        memory.add("A man in a red coat walked his dog past the gate.", {"kind": "fact", "time": "09:00",
-                                                                        "skip": None})
+        self.assertEqual(memory.search("anything"), [])  # empty: no error
+        memory.add("A man in a red coat walked his dog past the gate.", {"kind": "fact", "time": "09:00", "skip": None})
         memory.add("The delivery van parked in the driveway.", {"kind": "fact"})
         best = memory.search("someone with a dog", k=2)
         self.assertEqual(len(best), 2)
@@ -203,7 +226,7 @@ class ChromaMemoryTest(unittest.TestCase):
         self.assertEqual(best[0].metadata, {"kind": "fact", "time": "09:00"})
         del memory
 
-        again = ChromaMemory(self.dir, collection="test-agent")     # another process, same folder
+        again = ChromaMemory(self.dir, collection="test-agent")  # another process, same folder
         self.assertEqual(len(again), 2)
         self.assertIn("van", again.search("a truck in front of the house", k=1)[0].text)
         again.clear()
@@ -230,8 +253,9 @@ class ChromaMemoryTest(unittest.TestCase):
 
         self.assertEqual(memory.get(id1, namespace="cam1").text, "A red car parked outside.")
         self.assertIsNone(memory.get(id1, namespace="cam2"))
-        self.assertTrue(memory.update(id1, text="A green car parked outside.", metadata={"color": "green"},
-                                      namespace="cam1"))
+        self.assertTrue(
+            memory.update(id1, text="A green car parked outside.", metadata={"color": "green"}, namespace="cam1")
+        )
         self.assertEqual(memory.get(id1, namespace="cam1").metadata["color"], "green")
 
         hits = memory.search("car", k=5, where={"kind": "fact"}, namespace="cam1")

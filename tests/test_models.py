@@ -17,6 +17,7 @@ from visionloop.vision import VisionNode
 
 try:
     import httpx  # noqa: F401
+
     HAVE_HTTPX = True
 except ImportError:
     HAVE_HTTPX = False
@@ -95,17 +96,41 @@ class OpenAIModelTest(unittest.TestCase):
             self.server.close()
 
     def test_chat_sends_tools_and_parses_tool_calls(self):
-        self.server = FakeOpenAI([(200, completion("Alerting.", [
-            {"id": "call_1", "type": "function", "function": {"name": "send_alert",
-                                                              "arguments": "{\"message\": \"person at door\"}"}}]))])
+        self.server = FakeOpenAI(
+            [
+                (
+                    200,
+                    completion(
+                        "Alerting.",
+                        [
+                            {
+                                "id": "call_1",
+                                "type": "function",
+                                "function": {"name": "send_alert", "arguments": '{"message": "person at door"}'},
+                            }
+                        ],
+                    ),
+                )
+            ]
+        )
         model = OpenAIModel("gpt-test", api_key="test-key", base_url=self.server.url)
-        tools = [{"type": "function", "function": {"name": "send_alert", "description": "Alert",
-                                                   "parameters": {"type": "object"}}}]
-        messages = [{"role": "system", "content": "s"}, {"role": "user", "content": "timeline"},
-                    # an earlier turn, as the AgentNode writes it: no ids, arguments as a dict
-                    {"role": "assistant", "content": "", "tool_calls": [
-                        {"type": "function", "function": {"name": "no_action", "arguments": {"reason": "x"}}}]},
-                    {"role": "tool", "content": "{\"ok\": true}"}]
+        tools = [
+            {
+                "type": "function",
+                "function": {"name": "send_alert", "description": "Alert", "parameters": {"type": "object"}},
+            }
+        ]
+        messages = [
+            {"role": "system", "content": "s"},
+            {"role": "user", "content": "timeline"},
+            # an earlier turn, as the AgentNode writes it: no ids, arguments as a dict
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [{"type": "function", "function": {"name": "no_action", "arguments": {"reason": "x"}}}],
+            },
+            {"role": "tool", "content": '{"ok": true}'},
+        ]
         content, calls, stats = model.chat(messages, tools=tools, max_new_tokens=50)
         self.assertEqual(content, "Alerting.")
         self.assertEqual(calls, [{"id": "call_1", "name": "send_alert", "arguments": {"message": "person at door"}}])
@@ -117,7 +142,9 @@ class OpenAIModelTest(unittest.TestCase):
         self.assertEqual((body["model"], body["max_completion_tokens"], body["tools"]), ("gpt-test", 50, tools))
         sent = body["messages"]
         tc = sent[2]["tool_calls"][0]
-        self.assertEqual((tc["function"]["name"], json.loads(tc["function"]["arguments"])), ("no_action", {"reason": "x"}))
+        self.assertEqual(
+            (tc["function"]["name"], json.loads(tc["function"]["arguments"])), ("no_action", {"reason": "x"})
+        )
         self.assertEqual(sent[3]["tool_call_id"], tc["id"])  # the tool result answers that call
 
     def test_describe_sends_frames_as_images(self):
@@ -142,15 +169,20 @@ class OpenAIModelTest(unittest.TestCase):
 
 @unittest.skipUnless(HAVE_HTTPX, "needs httpx (the http extra)")
 class OpenAIDetectorTest(unittest.TestCase):
-    QUERY = Query(criteria={"person": "a person", "dog": "a dog", "nothing": "none of these"},
-                  targets=["person", "dog"], threshold=0.6, instructions="Which of these can be seen?")
+    QUERY = Query(
+        criteria={"person": "a person", "dog": "a dog", "nothing": "none of these"},
+        targets=["person", "dog"],
+        threshold=0.6,
+        instructions="Which of these can be seen?",
+    )
 
     def detect(self, answer):
         server = FakeOpenAI([(200, completion(json.dumps(answer)))])
         try:
             detector = OpenAIDetector("gpt-test", api_key="k", base_url=server.url, frames=4, cell_px=32)
-            seg = MediaSegment(0, "batch", 0.0, 6.0, frames=frames(6), times=[0, 1, 2, 3, 4, 5],
-                               duration_s=6.0, fps=1.0)
+            seg = MediaSegment(
+                0, "batch", 0.0, 6.0, frames=frames(6), times=[0, 1, 2, 3, 4, 5], duration_s=6.0, fps=1.0
+            )
             return detector.detect(seg, self.QUERY), server.requests[0]["body"]
         finally:
             server.close()
@@ -166,7 +198,7 @@ class OpenAIDetectorTest(unittest.TestCase):
         user = body["messages"][1]["content"]
         self.assertIn("Which of these can be seen?", user[0]["text"])
         self.assertIn("- dog: a dog", user[0]["text"])
-        self.assertEqual(user[1]["type"], "image_url")   # one contact sheet
+        self.assertEqual(user[1]["type"], "image_url")  # one contact sheet
 
         d, _ = self.detect({"person": 0.1, "dog": 0.1, "nothing": 0.8})
         self.assertEqual((d.detected, d.probability), (False, 0.2))
@@ -197,35 +229,53 @@ class VisionNodeTest(unittest.TestCase):
     def test_describes_detected_clips_through_the_model(self):
         model = FakeDescriber()
         out = []
-        g = Graph([VisionNode(model, "Describe what people do.", max_frames=4,
-                              max_new_tokens={"batch": 50, "realtime": 20})])
+        g = Graph(
+            [VisionNode(model, "Describe what people do.", max_frames=4, max_new_tokens={"batch": 50, "realtime": 20})]
+        )
         g.subscribe(VisionResult, out.append)
         seg = MediaSegment(0, "batch", 0.0, 8.0, frames=frames(8), times=list(range(8)), duration_s=8.0, fps=1.0)
         g.push(DetectionResult(False, 0.1, {"person": 0.1}, ["person"], {}, 8.0, segment=seg))
         g.push(DetectionResult(True, 0.9, {"person": 0.9}, ["person"], {}, 8.0, segment=seg))
         g.close(5)
-        self.assertEqual([v.text for v in out], ["4 frames at 0.5 fps"])   # only the detected one
+        self.assertEqual([v.text for v in out], ["4 frames at 0.5 fps"])  # only the detected one
         messages, _, max_new = model.calls[0]
         # one prompt: the system message; the user message is the video and what is known about the clip
         self.assertEqual(messages[0], {"role": "system", "content": "Describe what people do."})
-        self.assertEqual(messages[1]["content"], [
-            {"type": "video"},
-            {"type": "text", "text": "This clip is 00:00-00:08 of a longer recording (recorded earlier, not live).\n"
-                                     "An object detector checked this clip:\nDetected in a 8.0s clip: person (p=0.90)."}])
+        self.assertEqual(
+            messages[1]["content"],
+            [
+                {"type": "video"},
+                {
+                    "type": "text",
+                    "text": "This clip is 00:00-00:08 of a longer recording (recorded earlier, not live).\n"
+                    "An object detector checked this clip:\nDetected in a 8.0s clip: person (p=0.90).",
+                },
+            ],
+        )
         self.assertEqual(max_new, 50)
         self.assertIn("vision_s", seg.timings)
 
     def test_custom_templates(self):
         model = FakeDescriber()
-        g = Graph([VisionNode(model, "Describe.", prompt_template="[{segment}] {detection_summary} Go.",
-                              segment_template="{start}-{end} {mode_hint}", mode_hints={"realtime": "LIVE"})])
+        g = Graph(
+            [
+                VisionNode(
+                    model,
+                    "Describe.",
+                    prompt_template="[{segment}] {detection_summary} Go.",
+                    segment_template="{start}-{end} {mode_hint}",
+                    mode_hints={"realtime": "LIVE"},
+                )
+            ]
+        )
         seg = MediaSegment(0, "realtime", 4.0, 8.0, frames=frames(4), times=list(range(4)), duration_s=4.0, fps=1.0)
         g.push(DetectionResult(True, 0.9, {"dog": 0.9}, ["dog"], {}, 4.0, segment=seg))
         g.close(5)
         messages = model.calls[0][0]
         self.assertEqual(messages[0]["content"], "Describe.")
-        self.assertEqual(messages[1]["content"][1]["text"],
-                         "[00:04-00:08 LIVE] Detected in a 4.0s clip: dog (p=0.90). Go.")
+        self.assertEqual(
+            messages[1]["content"][1]["text"], "[00:04-00:08 LIVE] Detected in a 4.0s clip: dog (p=0.90). Go."
+        )
 
 
 if __name__ == "__main__":

@@ -21,8 +21,9 @@ def main():
     args = p.parse_args()
     # send=[DetectionResult]: every chunk's detection goes to the server, also while nothing is released,
     # so the server sees the empty chunks too. idle_s=None: once someone appears, keep sending.
-    client = Client(args.url, objects=["person"], send=[DetectionResult], idle_s=None, source=args.source,
-                    realtime=not args.fast)
+    client = Client(
+        args.url, objects=["person"], send=[DetectionResult], idle_s=None, source=args.source, realtime=not args.fast
+    )
     response = client.run(args.duration)
     print("answer:", response.text if response else "(none)")
 

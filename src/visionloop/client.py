@@ -56,17 +56,30 @@ class Client:
     `send`: more data types to send (e.g. DetectionResult). `on_receive(item)`: called with everything
     the server sends (default: prints it). Other options go to MediaSource."""
 
-    def __init__(self, url, objects=("person",), detector=None, device=None, source=None, chunk_s=4.0,
-                 buffer_s=8.0, idle_s=15.0, threshold=0.5, detect_fps=1.0, nodes=(), send=(), on_receive=None,
-                 trace=None, **camera_options):
+    def __init__(
+        self,
+        url,
+        objects=("person",),
+        detector=None,
+        device=None,
+        source=None,
+        chunk_s=4.0,
+        buffer_s=8.0,
+        idle_s=15.0,
+        threshold=0.5,
+        detect_fps=1.0,
+        nodes=(),
+        send=(),
+        on_receive=None,
+        trace=None,
+        **camera_options,
+    ):
         from .detection import DetectionNode
 
         self.camera = MediaSource(device=device, source=source, chunk_s=chunk_s, **camera_options)
         self.ring = RingBuffer(buffer_s=buffer_s, idle_s=idle_s, trigger=bool(objects))
-        self.detection = (DetectionNode(objects, detector, threshold=threshold, fps=detect_fps)
-                          if objects else None)
-        self.link = TransportNode(url, send=[ReleasedSegment, End, *send],
-                                  on_receive=on_receive or self._print)
+        self.detection = DetectionNode(objects, detector, threshold=threshold, fps=detect_fps) if objects else None
+        self.link = TransportNode(url, send=[ReleasedSegment, End, *send], on_receive=on_receive or self._print)
         chain = [self.camera, self.ring] + ([self.detection] if self.detection else []) + list(nodes) + [self.link]
         self.graph = Graph(chain, name="client", trace=trace)
         self.response = None
@@ -82,7 +95,7 @@ class Client:
         """Connects to the server, then starts recording."""
         if not self.link.wait_connected(connect_timeout):
             self._stopped = True
-            self.graph.cancel(wait=True)          # releases the link and the camera's folder
+            self.graph.cancel(wait=True)  # releases the link and the camera's folder
             raise ConnectionError("could not connect to the server")
         self.camera.start()
         return self
@@ -95,10 +108,10 @@ class Client:
             return self.response
         self._stopped = True
         self.camera.stop()
-        self.graph.end()                       # End goes to the server; the link stays open
+        self.graph.end()  # End goes to the server; the link stays open
         if response_timeout:
             self.response = self.link.wait(AgentResult, timeout=response_timeout)
-        self.graph.close()                     # releases every node
+        self.graph.close()  # releases every node
         return self.response
 
     def run(self, duration=None, response_timeout=60.0):
@@ -124,10 +137,14 @@ def main(argv=None):
     p = argparse.ArgumentParser(
         prog="visionloop-client",
         description="Record the camera in chunks, detect objects, and send the video around each detection "
-                    "to a VisionLoop server.")
+        "to a VisionLoop server.",
+    )
     p.add_argument("url", help="the server, e.g. ws://127.0.0.1:8765")
-    p.add_argument("--objects", default="person",
-                   help="comma-separated objects to detect (COCO names for YOLO); '' sends every chunk")
+    p.add_argument(
+        "--objects",
+        default="person",
+        help="comma-separated objects to detect (COCO names for YOLO); '' sends every chunk",
+    )
     p.add_argument("--chunk", type=float, default=4.0, help="chunk length in seconds (default 4)")
     p.add_argument("--buffer", type=float, default=8.0, help="seconds kept before a detection (default 8)")
     p.add_argument("--idle", type=float, default=15.0, help="stop sending after this many seconds without a detection")
@@ -140,20 +157,43 @@ def main(argv=None):
     p.add_argument("--timeout", type=float, default=60, help="seconds to wait for the server's answer at the end")
     p.add_argument("-v", "--verbose", action="store_true", help="log what the client does")
     args = p.parse_args(argv)
-    logging.basicConfig(level=logging.INFO if args.verbose else logging.WARNING,
-                        format="%(asctime)s %(name)s %(message)s")
+    logging.basicConfig(
+        level=logging.INFO if args.verbose else logging.WARNING, format="%(asctime)s %(name)s %(message)s"
+    )
     objects = [o.strip() for o in args.objects.split(",") if o.strip()]
-    client = Client(args.url, objects=objects, device=args.device, source=args.source, chunk_s=args.chunk,
-                    buffer_s=args.buffer, idle_s=args.idle, threshold=args.threshold, fps=args.fps,
-                    realtime=not args.fast)
-    client.graph.subscribe(DetectionResult, lambda d: print("client   detect   #%d %s" % (d.segment.index, d.short()),
-                                                      flush=True))
-    client.graph.subscribe(ReleasedSegment, lambda r: print(
-        "client   send     #%d %s %s-%s" % (r.segment.index, r.segment.mode, fmt_time(r.segment.start_s),
-                                            fmt_time(r.segment.end_s or r.segment.start_s)), flush=True))
+    client = Client(
+        args.url,
+        objects=objects,
+        device=args.device,
+        source=args.source,
+        chunk_s=args.chunk,
+        buffer_s=args.buffer,
+        idle_s=args.idle,
+        threshold=args.threshold,
+        fps=args.fps,
+        realtime=not args.fast,
+    )
+    client.graph.subscribe(
+        DetectionResult, lambda d: print("client   detect   #%d %s" % (d.segment.index, d.short()), flush=True)
+    )
+    client.graph.subscribe(
+        ReleasedSegment,
+        lambda r: print(
+            "client   send     #%d %s %s-%s"
+            % (
+                r.segment.index,
+                r.segment.mode,
+                fmt_time(r.segment.start_s),
+                fmt_time(r.segment.end_s or r.segment.start_s),
+            ),
+            flush=True,
+        ),
+    )
     where = args.source or "camera %s" % (args.device or "(default)")
-    print("client   %s -> %s, detecting %s" % (where, args.url, ", ".join(objects) or "nothing (sending everything)"),
-          flush=True)
+    print(
+        "client   %s -> %s, detecting %s" % (where, args.url, ", ".join(objects) or "nothing (sending everything)"),
+        flush=True,
+    )
     try:
         client.run(args.duration, response_timeout=args.timeout)
     except ConnectionError as e:

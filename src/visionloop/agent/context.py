@@ -35,7 +35,7 @@ from ..data import fmt_time
 
 log = logging.getLogger(__name__)
 
-KINDS = ("detection", "perception", "error", "observation")   # the order a window's lines are written in
+KINDS = ("detection", "perception", "error", "observation")  # the order a window's lines are written in
 
 
 def _escape(text):
@@ -64,20 +64,20 @@ class Context:
         """`summarize(previous_summary or None, [lines]) -> str` folds old lines into a summary;
         without it the context is never compacted. Set `background_compact=True` to run
         compaction in a daemon thread so `add()` never stalls the caller."""
-        self._lines = {}   # window index -> its lines (one string, newline-separated), not summarized yet
-        self._parts = {}   # window index -> {kind: text}
-        self._spans = {}   # window index -> (start_s, end_s)
+        self._lines = {}  # window index -> its lines (one string, newline-separated), not summarized yet
+        self._parts = {}  # window index -> {kind: text}
+        self._spans = {}  # window index -> (start_s, end_s)
         self._lock = threading.Lock()
         self._compacting = threading.Lock()  # one compaction at a time
         self.summarize = summarize
         self.compact_at = compact_at
         self.keep_recent = keep_recent
         self.background_compact = background_compact
-        self.summary = None        # text of the summary of the compacted windows, or None
-        self.summary_span = None   # (start_s, end_s) of the media it covers
-        self.compactions = []      # {"lines", "seconds", "error"} per compaction, for the timings
-        self._history = []         # every line and compaction, in order (see history())
-        self._history_at = {}      # window index -> its line entry in _history
+        self.summary = None  # text of the summary of the compacted windows, or None
+        self.summary_span = None  # (start_s, end_s) of the media it covers
+        self.compactions = []  # {"lines", "seconds", "error"} per compaction, for the timings
+        self._history = []  # every line and compaction, in order (see history())
+        self._history_at = {}  # window index -> its line entry in _history
 
     def add(self, segment, text, kind="observation"):
         """Sets the `kind` line of `segment` (data.MediaSegment), replacing that kind's earlier
@@ -115,7 +115,7 @@ class Context:
             return
         try:
             with self._lock:
-                old = sorted(self._lines)[:max(0, len(self._lines) - self.keep_recent)]
+                old = sorted(self._lines)[: max(0, len(self._lines) - self.keep_recent)]
                 lines = [self._lines[i] for i in old]
                 previous = self.summary
             if not old:
@@ -126,11 +126,20 @@ class Context:
             except Exception as e:  # keep the lines: nothing is lost, the next add retries
                 log.warning("Context compaction of %d lines failed: %s: %s", len(lines), type(e).__name__, e)
                 error = "%s: %s" % (type(e).__name__, e)
-                self.compactions.append({"lines": len(lines), "seconds": round(time.monotonic() - started, 2),
-                                         "error": error})
+                self.compactions.append(
+                    {"lines": len(lines), "seconds": round(time.monotonic() - started, 2), "error": error}
+                )
                 with self._lock:
-                    self._history.append({"type": "compaction", "windows": list(old), "summary": None,
-                                          "start_s": None, "end_s": None, "error": error})
+                    self._history.append(
+                        {
+                            "type": "compaction",
+                            "windows": list(old),
+                            "summary": None,
+                            "start_s": None,
+                            "end_s": None,
+                            "error": error,
+                        }
+                    )
                 return
             if not summary:
                 return
@@ -146,12 +155,25 @@ class Context:
                     del self._spans[i]
                     self._parts.pop(i, None)
                 self.summary, self.summary_span = summary, (start, end)
-                self._history.append({"type": "compaction", "windows": list(old), "summary": summary,
-                                      "start_s": start, "end_s": end, "error": None})
+                self._history.append(
+                    {
+                        "type": "compaction",
+                        "windows": list(old),
+                        "summary": summary,
+                        "start_s": start,
+                        "end_s": end,
+                        "error": None,
+                    }
+                )
             seconds = round(time.monotonic() - started, 2)
             self.compactions.append({"lines": len(lines), "seconds": seconds, "error": None})
-            log.info("Context compacted: %d lines into a summary of %s-%s (%.2fs)", len(lines),
-                     fmt_time(start), fmt_time(end), seconds)
+            log.info(
+                "Context compacted: %d lines into a summary of %s-%s (%.2fs)",
+                len(lines),
+                fmt_time(start),
+                fmt_time(end),
+                seconds,
+            )
         finally:
             self._compacting.release()
 
@@ -195,10 +217,14 @@ def llm_summarizer(model, system_prompt, max_new_tokens=200):
         if previous:
             parts.append("Summary of the earlier video:\n" + previous)
         parts.append("Later observations, in time order:\n" + "\n".join(lines))
-        text, _ = model.generate([
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": "\n\n".join(parts)},
-        ], max_new_tokens=max_new_tokens, thinking=False)
+        text, _ = model.generate(
+            [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": "\n\n".join(parts)},
+            ],
+            max_new_tokens=max_new_tokens,
+            thinking=False,
+        )
         return text
 
     return summarize

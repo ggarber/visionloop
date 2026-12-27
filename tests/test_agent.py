@@ -15,8 +15,9 @@ from visionloop.models import parse_tool_calls
 
 
 def detection(seg, detected=True):
-    return DetectionResult(detected, 0.9 if detected else 0.1, {"person": 0.9 if detected else 0.1}, ["person"], {},
-                     4.0, segment=seg)
+    return DetectionResult(
+        detected, 0.9 if detected else 0.1, {"person": 0.9 if detected else 0.1}, ["person"], {}, 4.0, segment=seg
+    )
 
 
 class FakeModel:
@@ -50,16 +51,24 @@ class AgentNodeTest(unittest.TestCase):
         s0, s1 = MediaSegment(0, "batch", 0.0, 10.0), MediaSegment(1, "realtime", 10.0, 14.0)
         d1 = detection(s1)
         node, out = self.run_graph(llm, [detection(s0, False), d1, VisionResult("A man waves.", s1, d1)], [alert])
-        self.assertEqual(node.context.lines(), [
-            '<detection start="00:00" end="00:10" mode="batch">nothing detected (p=0.10)</detection>',
-            '<detection start="00:10" end="00:14" mode="realtime">person (p=0.90)</detection>',
-            '<perception start="00:10" end="00:14" mode="realtime">A man waves.</perception>'])
-        self.assertIn('<perception start="00:10" end="00:14" mode="realtime">A man waves.</perception>',
-                      llm.prompts[0][1]["content"])
+        self.assertEqual(
+            node.context.lines(),
+            [
+                '<detection start="00:00" end="00:10" mode="batch">nothing detected (p=0.10)</detection>',
+                '<detection start="00:10" end="00:14" mode="realtime">person (p=0.90)</detection>',
+                '<perception start="00:10" end="00:14" mode="realtime">A man waves.</perception>',
+            ],
+        )
+        self.assertIn(
+            '<perception start="00:10" end="00:14" mode="realtime">A man waves.</perception>',
+            llm.prompts[0][1]["content"],
+        )
         self.assertEqual(seen, [{"message": "hi"}])  # the repeated call isn't run again
         response = out[-1]
-        self.assertEqual((response.text, [c["name"] for c in response.tool_calls]), ("Done: the last turn only "
-                         "repeated tool calls already made.", ["send_alert"]))
+        self.assertEqual(
+            (response.text, [c["name"] for c in response.tool_calls]),
+            ("Done: the last turn only " "repeated tool calls already made.", ["send_alert"]),
+        )
         self.assertEqual(sum(isinstance(o, ToolResponse) for o in out), 1)
 
     def test_one_prompt_the_user_message_comes_from_the_context(self):
@@ -67,22 +76,26 @@ class AgentNodeTest(unittest.TestCase):
         s0 = MediaSegment(0, "batch", 0.0, 10.0)
         node, _ = self.run_graph(llm, [detection(s0)])
         system, user = llm.prompts[0]
-        self.assertEqual(system, {"role": "system", "content": "system"})   # exactly the one prompt
+        self.assertEqual(system, {"role": "system", "content": "system"})  # exactly the one prompt
         self.assertEqual(user["content"], DETECTION_PROMPT_TEMPLATE.format(context=node.context.text()))
-        self.assertIn('<timeline>\n<detection start="00:00" end="00:10" mode="batch">person (p=0.90)</detection>\n'
-                      '</timeline>', user["content"])
+        self.assertIn(
+            '<timeline>\n<detection start="00:00" end="00:10" mode="batch">person (p=0.90)</detection>\n' "</timeline>",
+            user["content"],
+        )
         self.assertNotIn("system", user["content"])
 
     def test_default_events_are_vision_only(self):
         llm = FakeModel([("Nothing to do.", [])])
         s0, s1 = MediaSegment(0, "batch", 0.0, 10.0), MediaSegment(1, "batch", 10.0, 20.0)
         d1 = detection(s1)
-        node, out = self.run_graph(llm, [detection(s0, False), d1, VisionResult("A man waves.", s1, d1)],
-                                   events=(VisionResult,))
-        self.assertEqual(node.context.lines(),
-                         ['<perception start="00:10" end="00:20" mode="batch">A man waves.</perception>'])
+        node, out = self.run_graph(
+            llm, [detection(s0, False), d1, VisionResult("A man waves.", s1, d1)], events=(VisionResult,)
+        )
+        self.assertEqual(
+            node.context.lines(), ['<perception start="00:10" end="00:20" mode="batch">A man waves.</perception>']
+        )
         self.assertEqual(llm.prompts[0][1]["content"], PROMPT_TEMPLATE.format(context=node.context.text()))
-        self.assertEqual(out[-1].text, "Nothing to do.")   # the described segment counts as a detection
+        self.assertEqual(out[-1].text, "Nothing to do.")  # the described segment counts as a detection
         self.assertEqual(AgentNode(None, "s").events, (VisionResult,))
 
     def test_vision_only_needs_a_detected_vision_result_to_answer(self):
@@ -95,10 +108,12 @@ class AgentNodeTest(unittest.TestCase):
     def test_detection_only_events(self):
         s0 = MediaSegment(0, "batch", 0.0, 10.0)
         d0 = detection(s0)
-        node, _ = self.run_graph(FakeModel([("Ok.", [])]), [d0, VisionResult("A man waves.", s0, d0)],
-                                 events=(DetectionResult,))
-        self.assertEqual(node.context.lines(),
-                         ['<detection start="00:00" end="00:10" mode="batch">person (p=0.90)</detection>'])
+        node, _ = self.run_graph(
+            FakeModel([("Ok.", [])]), [d0, VisionResult("A man waves.", s0, d0)], events=(DetectionResult,)
+        )
+        self.assertEqual(
+            node.context.lines(), ['<detection start="00:00" end="00:10" mode="batch">person (p=0.90)</detection>']
+        )
 
     def test_events_must_be_vision_or_detection(self):
         for events in ((), (AgentResult,), ("vision",)):
@@ -120,8 +135,10 @@ class AgentNodeTest(unittest.TestCase):
         s0 = MediaSegment(0, "batch", 0.0, 10.0)
         node, _ = self.run_graph(llm, [detection(s0)], [alert])
         t = node.transcript
-        self.assertEqual([(m["role"], m.get("turn")) for m in t],
-                         [("system", None), ("user", None), ("assistant", 0), ("tool", 0), ("assistant", 1)])
+        self.assertEqual(
+            [(m["role"], m.get("turn")) for m in t],
+            [("system", None), ("user", None), ("assistant", 0), ("tool", 0), ("assistant", 1)],
+        )
         self.assertEqual(t[0]["content"], "system")
         self.assertEqual(t[1]["content"], llm.prompts[0][1]["content"])
         self.assertEqual(t[2]["content"], "Alerting.")
@@ -135,8 +152,9 @@ class AgentNodeTest(unittest.TestCase):
     def test_transcript_marks_a_reply_that_only_repeats_calls(self):
         call = {"id": "c1", "name": "send_alert", "arguments": {}}
         alert = Tool("send_alert", "Alert", {"type": "object"}, lambda a: {"ok": True})
-        node, _ = self.run_graph(FakeModel([("", [call]), ("", [call])]),
-                                 [detection(MediaSegment(0, "batch", 0.0, 10.0))], [alert])
+        node, _ = self.run_graph(
+            FakeModel([("", [call]), ("", [call])]), [detection(MediaSegment(0, "batch", 0.0, 10.0))], [alert]
+        )
         self.assertTrue(node.transcript[-1]["repeated"])
         self.assertEqual(sum(m["role"] == "tool" for m in node.transcript), 1)
 
@@ -147,12 +165,15 @@ class AgentNodeTest(unittest.TestCase):
 
 class ParseToolCallsTest(unittest.TestCase):
     def test_qwen_xml_calls(self):
-        text = ("Someone is at the door.\n<tool_call>\n<function=send_alert>\n<parameter=severity>\nwarning\n"
-                "</parameter>\n<parameter=count>\n2\n</parameter>\n</function>\n</tool_call>")
+        text = (
+            "Someone is at the door.\n<tool_call>\n<function=send_alert>\n<parameter=severity>\nwarning\n"
+            "</parameter>\n<parameter=count>\n2\n</parameter>\n</function>\n</tool_call>"
+        )
         content, calls = parse_tool_calls(text)
         self.assertEqual(content, "Someone is at the door.")
-        self.assertEqual([(c["name"], c["arguments"]) for c in calls], [("send_alert", {"severity": "warning", "count": 2})])
-
+        self.assertEqual(
+            [(c["name"], c["arguments"]) for c in calls], [("send_alert", {"severity": "warning", "count": 2})]
+        )
 
 
 def tool(name, fn=lambda a: {"ok": True}):
@@ -225,11 +246,13 @@ class DynamicToolsTest(unittest.TestCase):
             return {"unlocked": True}
 
         node.tools.add(tool("unlock", unlock))
-        node.model = self.ScriptedModel([
-            ("", [{"id": "1", "name": "unlock", "arguments": {}}]),
-            ("", [{"id": "2", "name": "open_gate", "arguments": {}}]),
-            ("Done.", []),
-        ])
+        node.model = self.ScriptedModel(
+            [
+                ("", [{"id": "1", "name": "unlock", "arguments": {}}]),
+                ("", [{"id": "2", "name": "open_gate", "arguments": {}}]),
+                ("Done.", []),
+            ]
+        )
         response = self.run_node(node)
         self.assertEqual(node.model.offered, [["unlock"], ["open_gate"], ["open_gate"]])
         self.assertEqual([c["name"] for c in response.tool_calls], ["unlock", "open_gate"])
@@ -252,12 +275,14 @@ class RunOnTest(unittest.TestCase):
     """Qwen ran past the end of its turn and invented the next ones (a session on 2026-11-27): only
     the tool calls of its own turn may run."""
 
-    RUN_ON = ("<tool_call>\n<function=list_sessions>\n</function>\n</tool_call>\n"
-              "<tool_call>\n<function=get_session>\n<parameter=session_id>\nsession_1\n</parameter>\n"
-              "</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n"
-              "[{\"session_id\": \"session_1\"}]\n</tool_response><|im_end|>\n<|im_start|>assistant\n"
-              "<tool_call>\n<function=send_alert>\n<parameter=severity>\nwarning\n</parameter>\n"
-              "</function>\n</tool_call>")
+    RUN_ON = (
+        "<tool_call>\n<function=list_sessions>\n</function>\n</tool_call>\n"
+        "<tool_call>\n<function=get_session>\n<parameter=session_id>\nsession_1\n</parameter>\n"
+        "</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n"
+        '[{"session_id": "session_1"}]\n</tool_response><|im_end|>\n<|im_start|>assistant\n'
+        "<tool_call>\n<function=send_alert>\n<parameter=severity>\nwarning\n</parameter>\n"
+        "</function>\n</tool_call>"
+    )
 
     def test_tool_calls_after_the_turn_are_ignored(self):
         from visionloop.models import parse_tool_calls
@@ -304,14 +329,19 @@ class UpgradedToolsTest(unittest.TestCase):
         t1 = Tool("a", "A", {"type": "object"}, slow_ok)
         t2 = Tool("b", "B", {"type": "object"}, slow_ok)
         t3 = Tool("c", "C", {"type": "object"}, too_slow, timeout_secs=0.05)
-        llm = FakeModel([
-            ("", [
-                {"id": "c1", "name": "a", "arguments": {"v": 1}},
-                {"id": "c2", "name": "b", "arguments": {"v": 2}},
-                {"id": "c3", "name": "c", "arguments": {}},
-            ]),
-            ("Done.", []),
-        ])
+        llm = FakeModel(
+            [
+                (
+                    "",
+                    [
+                        {"id": "c1", "name": "a", "arguments": {"v": 1}},
+                        {"id": "c2", "name": "b", "arguments": {"v": 2}},
+                        {"id": "c3", "name": "c", "arguments": {}},
+                    ],
+                ),
+                ("Done.", []),
+            ]
+        )
         node = AgentNode(llm, "s", toolset=[t1, t2, t3])
         t0 = time.monotonic()
         res = self._run_node(node)
@@ -323,10 +353,12 @@ class UpgradedToolsTest(unittest.TestCase):
 
     def test_tool_call_ids_in_messages_and_auto_generated(self):
         t = Tool("ping", "Ping", {"type": "object"}, lambda a: {"pong": True})
-        llm = FakeModel([
-            ("", [{"name": "ping", "arguments": {}}]),
-            ("Ok.", []),
-        ])
+        llm = FakeModel(
+            [
+                ("", [{"name": "ping", "arguments": {}}]),
+                ("Ok.", []),
+            ]
+        )
         node = AgentNode(llm, "s", toolset=[t])
         self._run_node(node)
         assistant_msg = llm.prompts[1][2]
@@ -361,10 +393,12 @@ class UpgradedToolsTest(unittest.TestCase):
         err = ts.call("mark_event", {"label": "person", "count": "not_an_int"})
         self.assertIn("error", err)
 
-        llm = FakeModel([
-            ("", [{"id": "1", "name": "mark_event", "arguments": {"label": "person", "count": 2}}]),
-            ("Done.", []),
-        ])
+        llm = FakeModel(
+            [
+                ("", [{"id": "1", "name": "mark_event", "arguments": {"label": "person", "count": 2}}]),
+                ("Done.", []),
+            ]
+        )
         node = AgentNode(llm, "s", toolset=ts, phase="observing")
         self._run_node(node)
         self.assertEqual(seen_ctx, [(True, 0, "person", 2)])
@@ -375,10 +409,12 @@ class UpgradedToolsTest(unittest.TestCase):
             """Do nothing."""
             return {"reason": reason}
 
-        llm = FakeModel([
-            ("Nothing important.", [{"id": "1", "name": "no_action", "arguments": {"reason": "quiet"}}]),
-            ("Should not be called", []),
-        ])
+        llm = FakeModel(
+            [
+                ("Nothing important.", [{"id": "1", "name": "no_action", "arguments": {"reason": "quiet"}}]),
+                ("Should not be called", []),
+            ]
+        )
         node = AgentNode(llm, "s", toolset=[no_action])
         res = self._run_node(node)
         self.assertEqual(len(llm.prompts), 1)
@@ -392,22 +428,32 @@ class UpgradedToolsTest(unittest.TestCase):
         def loud(args):
             return {"loud": True}
 
-        llm1 = FakeModel([
-            ("Saved.", [{"id": "1", "name": "save", "arguments": {}}]),
-            ("Should not run", []),
-        ])
+        llm1 = FakeModel(
+            [
+                ("Saved.", [{"id": "1", "name": "save", "arguments": {}}]),
+                ("Should not run", []),
+            ]
+        )
         res1 = self._run_node(AgentNode(llm1, "s", toolset=[Tool("save", "Save", {"type": "object"}, dynamic_silent)]))
         self.assertEqual(len(llm1.prompts), 1)
         self.assertEqual(res1.tool_calls[0]["result"], {"saved": True})
 
-        llm2 = FakeModel([
-            ("", [{"id": "1", "name": "save", "arguments": {}}, {"id": "2", "name": "loud", "arguments": {}}]),
-            ("Final.", []),
-        ])
-        res2 = self._run_node(AgentNode(llm2, "s", toolset=[
-            Tool("save", "Save", {"type": "object"}, dynamic_silent),
-            Tool("loud", "Loud", {"type": "object"}, loud),
-        ]))
+        llm2 = FakeModel(
+            [
+                ("", [{"id": "1", "name": "save", "arguments": {}}, {"id": "2", "name": "loud", "arguments": {}}]),
+                ("Final.", []),
+            ]
+        )
+        res2 = self._run_node(
+            AgentNode(
+                llm2,
+                "s",
+                toolset=[
+                    Tool("save", "Save", {"type": "object"}, dynamic_silent),
+                    Tool("loud", "Loud", {"type": "object"}, loud),
+                ],
+            )
+        )
         self.assertEqual(len(llm2.prompts), 2)
         self.assertEqual(res2.text, "Final.")
 
@@ -439,18 +485,23 @@ class UpgradedToolsTest(unittest.TestCase):
                 c, tc = self.replies.pop(0)
                 return c, tc, {"s": 0.0}
 
-        llm = PhaseModel([
-            ("", [{"id": "1", "name": "start_alert", "arguments": {}}]),
-            ("", [{"id": "2", "name": "send_alert", "arguments": {}}]),
-            ("Done.", []),
-        ])
+        llm = PhaseModel(
+            [
+                ("", [{"id": "1", "name": "start_alert", "arguments": {}}]),
+                ("", [{"id": "2", "name": "send_alert", "arguments": {}}]),
+                ("Done.", []),
+            ]
+        )
         node = AgentNode(llm, "s", toolset=[start_alert, send_alert, always], phase="observing")
         self._run_node(node)
-        self.assertEqual(offered, [
-            ["always", "start_alert"],
-            ["always", "send_alert"],
-            ["always", "send_alert"],
-        ])
+        self.assertEqual(
+            offered,
+            [
+                ["always", "start_alert"],
+                ["always", "send_alert"],
+                ["always", "send_alert"],
+            ],
+        )
 
 
 class GraphReconfigureToolsTest(unittest.TestCase):
@@ -485,16 +536,29 @@ class GraphReconfigureToolsTest(unittest.TestCase):
             def chat(self, messages, *, tools=None, **kw):
                 self.calls += 1
                 if self.calls == 1:
-                    return "", [{"id": "g1", "name": "configure_node", "arguments": {
-                        "node": "VisionNode", "throttle": "every_n", "throttle_value": 5,
-                    }}], {"s": 0.0}
+                    return (
+                        "",
+                        [
+                            {
+                                "id": "g1",
+                                "name": "configure_node",
+                                "arguments": {
+                                    "node": "VisionNode",
+                                    "throttle": "every_n",
+                                    "throttle_value": 5,
+                                },
+                            }
+                        ],
+                        {"s": 0.0},
+                    )
                 return "Throttled VisionNode to 1 chunk every 5.", [], {"s": 0.0}
 
         vision_model = StubVisionModel()
         detect = DetectionNode(Query({"person": "person", "nothing": "nothing"}, ["person"], 0.5), AlwaysDetected())
         vision = VisionNode(vision_model, "Describe.", skip_if_busy=False)
-        agent = AgentNode(ThrottleAgentModel(), "Save resources when the image hasn't changed.",
-                          events=EVENTS, graph_tools=True)
+        agent = AgentNode(
+            ThrottleAgentModel(), "Save resources when the image hasn't changed.", events=EVENTS, graph_tools=True
+        )
 
         class ReconfigureOnFirstVision(visionloop_Node := __import__("visionloop").Node):
             def __init__(self):
@@ -510,6 +574,7 @@ class GraphReconfigureToolsTest(unittest.TestCase):
 
         g = Graph([detect, vision, agent, ReconfigureOnFirstVision()])
         frame = Image.new("RGB", (16, 16), color=(128, 128, 128))
+
         def decoded_seg(i):
             seg = MediaSegment(i, "realtime", i * 2.0, (i + 1) * 2.0, frames=[frame], times=[0.0])
             seg._decoded[(2.0, 32, 512)] = seg
@@ -562,11 +627,15 @@ class GraphReconfigureToolsTest(unittest.TestCase):
         listed = agent.tools.call("list_nodes", {}, context=ctx)
         self.assertEqual([n["name"] for n in listed["nodes"]], ["DetectionNode", "VisionNode", "AgentNode"])
 
-        res = agent.tools.call("configure_node", {
-            "node": "DetectionNode",
-            "enabled": False,
-            "settings": {"threshold": 0.8},
-        }, context=ctx)
+        res = agent.tools.call(
+            "configure_node",
+            {
+                "node": "DetectionNode",
+                "enabled": False,
+                "settings": {"threshold": 0.8},
+            },
+            context=ctx,
+        )
         self.assertFalse(res["enabled"])
         self.assertEqual(detect.query.threshold, 0.8)
 

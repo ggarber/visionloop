@@ -55,7 +55,7 @@ class PlanOnDetection(Node):
 
     def __init__(self, agent, min_interval_s=10.0):
         self.agent = agent
-        self.throttle = MinInterval(min_interval_s)   # visionloop.utils
+        self.throttle = MinInterval(min_interval_s)  # visionloop.utils
 
     def setup(self):
         self.subscribe(DetectionResult, self.on_detection)
@@ -77,8 +77,17 @@ class RulesModel(Model):
         offered = {t["function"]["name"] for t in tools or []}
         if "person" in timeline and not self.focused and "set_vision_focus" in offered:
             self.focused = True
-            return "", [{"id": "f1", "name": "set_vision_focus", "arguments": {
-                "instructions": "A person is here: describe their clothing and what they carry."}}], {"s": 0.0}
+            return (
+                "",
+                [
+                    {
+                        "id": "f1",
+                        "name": "set_vision_focus",
+                        "arguments": {"instructions": "A person is here: describe their clothing and what they carry."},
+                    }
+                ],
+                {"s": 0.0},
+            )
         return "Done.", [], {"s": 0.0}
 
     def describe(self, frames, fps, system, prompt, max_new_tokens=200):
@@ -105,25 +114,40 @@ def main():
         return {"focus": focus}
 
     focus_tool = Tool(
-        "set_vision_focus", "Change what the vision model describes in the next clips.",
-        {"type": "object", "properties": {"instructions": {
-            "type": "string", "description": "Short instructions for the vision model: what to describe."}},
-         "required": ["instructions"]},
-        set_vision_focus)
-    agent = AgentNode(model, AGENT_PROMPT, toolset=[focus_tool],
-                      events=(VisionResult, DetectionResult))   # it plans on detections: they go in its context
+        "set_vision_focus",
+        "Change what the vision model describes in the next clips.",
+        {
+            "type": "object",
+            "properties": {
+                "instructions": {
+                    "type": "string",
+                    "description": "Short instructions for the vision model: what to describe.",
+                }
+            },
+            "required": ["instructions"],
+        },
+        set_vision_focus,
+    )
+    agent = AgentNode(
+        model, AGENT_PROMPT, toolset=[focus_tool], events=(VisionResult, DetectionResult)
+    )  # it plans on detections: they go in its context
 
-    link = TransportNode("ws://%s:%d" % (args.host, args.port), server=True,
-                         send=[ContextUpdate, ToolResponse, AgentResult])
-    query = Query(criteria={"person": "a person", "car": "a car", "nothing": "neither"}, targets=["person", "car"],
-                  threshold=0.5)
-    graph = Graph([
-        link,                                       # input: the client's segments
-        DetectionNode(query, YoloDetector()),       # detection on every segment
-        agent,                                      # the timeline, the tool, the answer
-        PlanOnDetection(agent),                     # plan during the stream, on a detection
-        vision,                                     # describes with the agent's current focus
-    ], name="adaptive-vision")
+    link = TransportNode(
+        "ws://%s:%d" % (args.host, args.port), server=True, send=[ContextUpdate, ToolResponse, AgentResult]
+    )
+    query = Query(
+        criteria={"person": "a person", "car": "a car", "nothing": "neither"}, targets=["person", "car"], threshold=0.5
+    )
+    graph = Graph(
+        [
+            link,  # input: the client's segments
+            DetectionNode(query, YoloDetector()),  # detection on every segment
+            agent,  # the timeline, the tool, the answer
+            PlanOnDetection(agent),  # plan during the stream, on a detection
+            vision,  # describes with the agent's current focus
+        ],
+        name="adaptive-vision",
+    )
     graph.subscribe(ContextUpdate, lambda u: print(u.line, flush=True))
     graph.subscribe(AgentResult, lambda r: print("agent         ->", r.text, flush=True))
     print("listening on ws://%s:%d" % (args.host, args.port), flush=True)

@@ -34,15 +34,15 @@ def _clean(text):
 # that also gets DetectionResult.
 PROMPT_TEMPLATE = (
     "Timeline of the video, in time order. Each time window where something was found and described has a "
-    "<perception> line (what happens); start and end are mm:ss into the video, mode=\"batch\" windows were "
-    "recorded earlier and mode=\"realtime\" ones are live. <summary> covers older windows, <error> a window "
+    '<perception> line (what happens); start and end are mm:ss into the video, mode="batch" windows were '
+    'recorded earlier and mode="realtime" ones are live. <summary> covers older windows, <error> a window '
     "that couldn't be analysed.\n"
     "<timeline>\n{context}\n</timeline>"
 )
 DETECTION_PROMPT_TEMPLATE = (
     "Timeline of the video, in time order. Each time window has a <detection> line (what the object "
     "detector found) and, if something was found and described, a <perception> line (what happens); start "
-    "and end are mm:ss into the video, mode=\"batch\" windows were recorded earlier and mode=\"realtime\" "
+    'and end are mm:ss into the video, mode="batch" windows were recorded earlier and mode="realtime" '
     "ones are live. <summary> covers older windows, <error> a window that couldn't be analysed.\n"
     "<timeline>\n{context}\n</timeline>"
 )
@@ -162,8 +162,10 @@ def graph_tools():
             return {"error": "node is not attached to a graph"}
         target = _find_node(ctx.node.graph, node)
         if target is None:
-            return {"error": "unknown node %r" % node,
-                    "available": [n.name or type(n).__name__ for n in ctx.node.graph.nodes]}
+            return {
+                "error": "unknown node %r" % node,
+                "available": [n.name or type(n).__name__ for n in ctx.node.graph.nodes],
+            }
         if target is ctx.node or isinstance(target, AgentNode):
             return {"error": "cannot reconfigure AgentNode"}
         updated = {}
@@ -236,11 +238,31 @@ class AgentNode(Node):
         {kind: "session", time, graph}.
     Without a memory, nothing of this happens."""
 
-    def __init__(self, model, system_prompt, *, events=(VisionResult,), prompt_template=None, toolset=None,
-                 context=None, max_turns=4, max_new_tokens=300, thinking=None, require_detection=True,
-                 error_text=error_text, memory=None, recall_k=5, memory_tools=True, remember_session=False,
-                 recall_chars=1500, score_threshold=None, memory_namespace=None, phase=None, kv=None,
-                 graph_tools=False):
+    def __init__(
+        self,
+        model,
+        system_prompt,
+        *,
+        events=(VisionResult,),
+        prompt_template=None,
+        toolset=None,
+        context=None,
+        max_turns=4,
+        max_new_tokens=300,
+        thinking=None,
+        require_detection=True,
+        error_text=error_text,
+        memory=None,
+        recall_k=5,
+        memory_tools=True,
+        remember_session=False,
+        recall_chars=1500,
+        score_threshold=None,
+        memory_namespace=None,
+        phase=None,
+        kv=None,
+        graph_tools=False,
+    ):
         self.events = tuple(events)
         unknown = [e for e in self.events if e not in EVENTS]
         if unknown or not self.events:
@@ -267,7 +289,7 @@ class AgentNode(Node):
         self.memory_namespace = memory_namespace
         self.phase = phase
         self.kv = kv
-        self.recalled = []   # the MemoryItems put in the last prompt
+        self.recalled = []  # the MemoryItems put in the last prompt
         if memory is not None and memory_tools:
             for t in self._memory_tools():
                 if t.name not in self.tools:
@@ -298,7 +320,7 @@ class AgentNode(Node):
         await self._line(d.segment, d.short(), "detection")
 
     async def on_vision(self, v):
-        if DetectionResult not in self.events:   # no DetectionResult to tell: the described segment counts
+        if DetectionResult not in self.events:  # no DetectionResult to tell: the described segment counts
             self.detected = self.detected or v.detection is None or bool(v.detection.detected)
         await self._line(v.segment, v.text, "perception")
 
@@ -348,12 +370,26 @@ class AgentNode(Node):
             return {"memories": [{"text": i.text, "score": i.score, "time": i.metadata.get("time")} for i in items]}
 
         return [
-            Tool("remember", "Store a fact worth knowing in later sessions (one sentence).",
-                 {"type": "object", "properties": {"text": {"type": "string", "description": "The fact."}},
-                  "required": ["text"]}, remember),
-            Tool("recall", "Search what was remembered in earlier sessions.",
-                 {"type": "object", "properties": {"query": {"type": "string", "description": "What to look for."}},
-                  "required": ["query"]}, recall),
+            Tool(
+                "remember",
+                "Store a fact worth knowing in later sessions (one sentence).",
+                {
+                    "type": "object",
+                    "properties": {"text": {"type": "string", "description": "The fact."}},
+                    "required": ["text"],
+                },
+                remember,
+            ),
+            Tool(
+                "recall",
+                "Search what was remembered in earlier sessions.",
+                {
+                    "type": "object",
+                    "properties": {"query": {"type": "string", "description": "What to look for."}},
+                    "required": ["query"],
+                },
+                recall,
+            ),
         ]
 
     def _recall(self):
@@ -361,7 +397,7 @@ class AgentNode(Node):
         self.recalled = []
         if self.memory is None or self.recall_k <= 0:
             return ""
-        query = self.context.plain_text()[-self.recall_chars:]
+        query = self.context.plain_text()[-self.recall_chars :]
         try:
             self.recalled = self._memory_search(query, self.recall_k) if query.strip() else []
         except Exception:
@@ -390,7 +426,7 @@ class AgentNode(Node):
         return self._format_user_prompt(memories)
 
     def _remember_session(self, result):
-        timeline = self.context.text()   # the summary of compacted windows, then the recent lines
+        timeline = self.context.text()  # the summary of compacted windows, then the recent lines
         text = "Session answer: %s\nWhat happened: %s" % (result.text, timeline)
         if len(text) > 2000:
             text = text[:2000] + " ..."
@@ -409,8 +445,7 @@ class AgentNode(Node):
         is dispatched as it happens; returns the AgentResult."""
         started = time.monotonic()
         user_prompt = await self._user_prompt_async()
-        messages = [{"role": "system", "content": self.system_prompt},
-                    {"role": "user", "content": user_prompt}]
+        messages = [{"role": "system", "content": self.system_prompt}, {"role": "user", "content": user_prompt}]
         calls = []
         done = set()  # (name, arguments) already run: small models tend to repeat a call every turn
         summary = ""
@@ -419,15 +454,22 @@ class AgentNode(Node):
         transcript = self.transcript = [dict(m) for m in messages]
         for turn in range(self.max_turns):
             schemas = self.tools.schemas(phase=self.phase)  # every turn: the set or phase may have changed
-            content, tool_calls, stats = self.model.chat(messages, tools=schemas, max_new_tokens=self.max_new_tokens,
-                                                       thinking=self.thinking)
+            content, tool_calls, stats = self.model.chat(
+                messages, tools=schemas, max_new_tokens=self.max_new_tokens, thinking=self.thinking
+            )
             llm_s += stats["s"]
             tokens.append(stats)
             call_ids = [tc.get("id") or ("call_" + uuid.uuid4().hex[:8]) for tc in tool_calls or ()]
-            reply = {"role": "assistant", "turn": turn, "content": content, "stats": stats, "tool_calls": [
-                {"id": cid, "name": tc["name"], "arguments": tc["arguments"]}
-                for tc, cid in zip(tool_calls or (), call_ids, strict=True)
-            ]}
+            reply = {
+                "role": "assistant",
+                "turn": turn,
+                "content": content,
+                "stats": stats,
+                "tool_calls": [
+                    {"id": cid, "name": tc["name"], "arguments": tc["arguments"]}
+                    for tc, cid in zip(tool_calls or (), call_ids, strict=True)
+                ],
+            }
             transcript.append(reply)
             if not tool_calls:
                 summary = content
@@ -436,10 +478,16 @@ class AgentNode(Node):
                 reply["repeated"] = True
                 summary = content or "Done: the last turn only repeated tool calls already made."
                 break
-            messages.append({"role": "assistant", "content": content, "tool_calls": [
-                {"id": cid, "type": "function", "function": {"name": tc["name"], "arguments": tc["arguments"]}}
-                for tc, cid in zip(tool_calls, call_ids, strict=True)
-            ]})
+            messages.append(
+                {
+                    "role": "assistant",
+                    "content": content,
+                    "tool_calls": [
+                        {"id": cid, "type": "function", "function": {"name": tc["name"], "arguments": tc["arguments"]}}
+                        for tc, cid in zip(tool_calls, call_ids, strict=True)
+                    ],
+                }
+            )
             pending_indices = []
             coros = []
             raw_results = [None] * len(tool_calls)
@@ -485,7 +533,6 @@ class AgentNode(Node):
         else:
             summary = "Stopped after %d turns." % self.max_turns
 
-        summary = _clean(summary) or (
-            "Called %s." % ", ".join(c["name"] for c in calls) if calls else "No action.")
+        summary = _clean(summary) or ("Called %s." % ", ".join(c["name"] for c in calls) if calls else "No action.")
         log.info("AgentResult (%.2fs): %s | tools=%s", time.monotonic() - started, summary, [c["name"] for c in calls])
         return AgentResult(summary, calls, {"llm_s": round(llm_s, 2), "tokens": tokens, "tools_s": round(tool_s, 2)})

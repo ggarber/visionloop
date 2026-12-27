@@ -9,5 +9,4 @@ from .node import DetectionNode
 from .openai import OpenAIDetector
 from .yolo import YoloDetector
 
-__all__ = ["Detector", "DetectionNode", "LayaDetector", "OpenAIDetector", "Query",
-           "YoloDetector"]
+__all__ = ["Detector", "DetectionNode", "LayaDetector", "OpenAIDetector", "Query", "YoloDetector"]

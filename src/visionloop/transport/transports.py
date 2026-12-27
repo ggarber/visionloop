@@ -44,8 +44,16 @@ class WebSocketTransport(Transport):
     to the first client that connects; otherwise it connects to the URL, retrying for
     `connect_timeout_s` while the server starts."""
 
-    def __init__(self, url, server=False, connect_timeout_s=30.0, max_message_bytes=64 * 1024 * 1024,
-                 reconnect=True, reconnect_delay_s=0.5, max_reconnect_delay_s=10.0):
+    def __init__(
+        self,
+        url,
+        server=False,
+        connect_timeout_s=30.0,
+        max_message_bytes=64 * 1024 * 1024,
+        reconnect=True,
+        reconnect_delay_s=0.5,
+        max_reconnect_delay_s=10.0,
+    ):
         parts = urlsplit(url)
         if parts.scheme not in ("ws", "wss"):
             raise ValueError("WebSocketTransport needs a ws:// or wss:// URL, got %r" % url)
@@ -193,8 +201,11 @@ class WebSocketTransport(Transport):
         """Sends what is queued, then closes."""
         if self._ws is not None:
             deadline = time.monotonic() + timeout
-            while ((not self._outbox.empty() or self._pending is not None)
-                   and self._ws is not None and time.monotonic() < deadline):
+            while (
+                (not self._outbox.empty() or self._pending is not None)
+                and self._ws is not None
+                and time.monotonic() < deadline
+            ):
                 time.sleep(0.05)
         self._closed.set()
         if self._send_stop is not None:
@@ -231,7 +242,7 @@ class MemoryTransport(Transport):
 
     def send(self, message):
         raw = bytes(message) if isinstance(message, (bytes, bytearray, memoryview)) else _dumps(message)
-        self.peer._inbox.put(raw)   # serialized, as on a real wire
+        self.peer._inbox.put(raw)  # serialized, as on a real wire
 
     def wait_connected(self, timeout=None):
         return self._connected.wait(timeout)

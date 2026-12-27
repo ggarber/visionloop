@@ -35,7 +35,7 @@ class RingBuffer(Node):
         self.active = not trigger
         self.released = 0
         self._stored = deque()
-        self._done = []             # released, deleted on the next segment
+        self._done = []  # released, deleted on the next segment
         self._last_detected = None  # end of the last segment with a detection (video time)
         self._released_ids = set()
 
@@ -68,16 +68,25 @@ class RingBuffer(Node):
             self._last_detected = end
             if not self.active:
                 self.active = True
-                log.info("[%s] %s detected in #%d: releasing %d stored segments", self.name, d.short(), seg.index,
-                         len(self._stored))
+                log.info(
+                    "[%s] %s detected in #%d: releasing %d stored segments",
+                    self.name,
+                    d.short(),
+                    seg.index,
+                    len(self._stored),
+                )
                 stored = list(self._stored)
                 self._stored.clear()
                 for s in stored:
                     if s is not seg:
                         self._release(s, BATCH)
                 self._release(seg, REALTIME)
-        elif self.active and self.idle_s is not None and self._last_detected is not None \
-                and end - self._last_detected >= self.idle_s:
+        elif (
+            self.active
+            and self.idle_s is not None
+            and self._last_detected is not None
+            and end - self._last_detected >= self.idle_s
+        ):
             self.active = False
             log.info("[%s] nothing detected for %.0f s: storing again", self.name, end - self._last_detected)
 

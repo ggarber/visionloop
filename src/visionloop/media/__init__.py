@@ -7,5 +7,14 @@ from .frames import DecodeError, contact_sheet, duration, extract, pick
 from .ringbuffer import RingBuffer
 from .source import StreamSource
 
-__all__ = ["MediaSource", "DecodeError", "RingBuffer", "StreamSource", "camera_input", "contact_sheet", "duration",
-           "extract", "pick"]
+__all__ = [
+    "MediaSource",
+    "DecodeError",
+    "RingBuffer",
+    "StreamSource",
+    "camera_input",
+    "contact_sheet",
+    "duration",
+    "extract",
+    "pick",
+]

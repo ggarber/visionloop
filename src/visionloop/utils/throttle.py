@@ -47,7 +47,7 @@ class SkipIfBusy(Throttle):
         self._busy = False
         self.current = None
         self.blocked_by = None
-        self.skipped = 0   # how many acquire() calls returned False
+        self.skipped = 0  # how many acquire() calls returned False
 
     @property
     def busy(self):

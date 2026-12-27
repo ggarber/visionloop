@@ -34,9 +34,21 @@ class StubModel(Model):
         offered = {t["function"]["name"] for t in tools or []}
         if not self.configured and "configure_node" in offered:
             self.configured = True
-            return "", [{"id": "c1", "name": "configure_node", "arguments": {
-                "node": "VisionNode", "throttle": "every_n", "throttle_value": 5,
-            }}], {"s": 0.0}
+            return (
+                "",
+                [
+                    {
+                        "id": "c1",
+                        "name": "configure_node",
+                        "arguments": {
+                            "node": "VisionNode",
+                            "throttle": "every_n",
+                            "throttle_value": 5,
+                        },
+                    }
+                ],
+                {"s": 0.0},
+            )
         return "Throttled VisionNode to 1 chunk every 5.", [], {"s": 0.0}
 
 

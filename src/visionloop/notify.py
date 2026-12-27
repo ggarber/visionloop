@@ -91,7 +91,17 @@ class Notifier:
                 log.exception("Notification channel %s failed", channel.name)
                 r = {"delivered": False, "error": "%s: %s" % (type(e).__name__, e)}
             results.append({"channel": channel.name, **r})
-        log.warning("NOTIFY %d/%d [%s] %s -> %s", index, self.max_per_video, severity, message[:200],
-                    [(r["channel"], r.get("delivered")) for r in results])
-        return {"delivered": any(r.get("delivered") for r in results), "notification": index,
-                "remaining": self.max_per_video - index, "channels": results}
+        log.warning(
+            "NOTIFY %d/%d [%s] %s -> %s",
+            index,
+            self.max_per_video,
+            severity,
+            message[:200],
+            [(r["channel"], r.get("delivered")) for r in results],
+        )
+        return {
+            "delivered": any(r.get("delivered") for r in results),
+            "notification": index,
+            "remaining": self.max_per_video - index,
+            "channels": results,
+        }

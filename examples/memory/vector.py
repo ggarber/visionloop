@@ -32,9 +32,17 @@ class RuleModel(Model):
         recalled = re.findall(r"<memory[^>]*>(.*?)</memory>", prompt)
         if recalled:
             return "Movement again; %d memories recalled." % len(recalled), [], {"s": 0.0}
-        return "", [{"id": "1", "name": "remember",
-                     "arguments": {"text": "Movement in the second half of the video means the test pattern."}}], \
-            {"s": 0.0}
+        return (
+            "",
+            [
+                {
+                    "id": "1",
+                    "name": "remember",
+                    "arguments": {"text": "Movement in the second half of the video means the test pattern."},
+                }
+            ],
+            {"s": 0.0},
+        )
 
 
 def main():
@@ -44,9 +52,14 @@ def main():
         memory = ChromaMemory(os.path.join(workdir, "memory"), collection="front-door")
         for name in ("monday", "tuesday"):
             print("session", name, "| memories stored:", len(memory))
-            agent = AgentNode(RuleModel(), "You watch a camera. Remember what matters for later.",
-                              memory=memory, recall_k=3, remember_session=True,
-                              events=(VisionResult, DetectionResult))   # no VisionNode: the detections are the timeline
+            agent = AgentNode(
+                RuleModel(),
+                "You watch a camera. Remember what matters for later.",
+                memory=memory,
+                recall_k=3,
+                remember_session=True,
+                events=(VisionResult, DetectionResult),
+            )  # no VisionNode: the detections are the timeline
             run_session(name, video, agent, workdir)
             for item in agent.recalled:
                 print("  recalled (score %.2f): %s" % (item.score, item.text.replace("\n", " ")[:90]))

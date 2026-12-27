@@ -28,8 +28,9 @@ def camera_input(device=None, platform=None):
         return ["-f", "v4l2", "-i", path]
     if platform.startswith("win"):
         if not device:
-            raise ValueError("on Windows, pass the camera's name as device "
-                             "(ffmpeg -list_devices true -f dshow -i dummy)")
+            raise ValueError(
+                "on Windows, pass the camera's name as device " "(ffmpeg -list_devices true -f dshow -i dummy)"
+            )
         return ["-f", "dshow", "-i", "video=%s" % device]
     raise ValueError("no default camera input for %s: pass input_args" % platform)
 
@@ -50,8 +51,20 @@ class MediaSource(Node):
     ffmpeg input, e.g. ["-f", "lavfi", "-i", "testsrc"] or an RTSP URL after "-i").
     Needs ffmpeg on PATH (and, on macOS, camera access for the terminal)."""
 
-    def __init__(self, device=None, source=None, chunk_s=4.0, fps=15, max_width=1280, realtime=True,
-                 input_args=None, workdir=None, name="camera", ffmpeg="ffmpeg", clock=time.monotonic):
+    def __init__(
+        self,
+        device=None,
+        source=None,
+        chunk_s=4.0,
+        fps=15,
+        max_width=1280,
+        realtime=True,
+        input_args=None,
+        workdir=None,
+        name="camera",
+        ffmpeg="ffmpeg",
+        clock=time.monotonic,
+    ):
         self.device = device
         self.source = source
         self.chunk_s = float(chunk_s)
@@ -63,7 +76,7 @@ class MediaSource(Node):
         self.name = name
         self.ffmpeg = ffmpeg
         self.clock = clock
-        self.finished = threading.Event()   # ffmpeg exited and every chunk was pushed
+        self.finished = threading.Event()  # ffmpeg exited and every chunk was pushed
         self.chunks = 0
         self.dir = None
         self._proc = None
@@ -80,12 +93,41 @@ class MediaSource(Node):
     def command(self, list_path, pattern):
         chunk = "%g" % self.chunk_s
         vf = "fps=%s,scale='min(%d,iw)':-2" % (self.fps, self.max_width)
-        return [self.ffmpeg, "-hide_banner", "-loglevel", "error", *self.input(), "-an", "-vf", vf,
-                "-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency", "-pix_fmt", "yuv420p",
-                "-force_key_frames", "expr:gte(t,n_forced*%s)" % chunk,
-                "-f", "segment", "-segment_time", chunk, "-reset_timestamps", "1", "-segment_format", "mp4",
-                "-segment_list", list_path, "-segment_list_type", "csv", "-segment_list_flags", "+live",
-                pattern]
+        return [
+            self.ffmpeg,
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            *self.input(),
+            "-an",
+            "-vf",
+            vf,
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-tune",
+            "zerolatency",
+            "-pix_fmt",
+            "yuv420p",
+            "-force_key_frames",
+            "expr:gte(t,n_forced*%s)" % chunk,
+            "-f",
+            "segment",
+            "-segment_time",
+            chunk,
+            "-reset_timestamps",
+            "1",
+            "-segment_format",
+            "mp4",
+            "-segment_list",
+            list_path,
+            "-segment_list_type",
+            "csv",
+            "-segment_list_flags",
+            "+live",
+            pattern,
+        ]
 
     def start(self):
         if not hasattr(self, "graph"):
@@ -120,8 +162,12 @@ class MediaSource(Node):
         except OSError:
             pass
         if self._proc.returncode not in (0, 255) and not self.chunks:  # 255: stopped with q / a signal
-            log.error("[%s] ffmpeg failed (%s): %s", self.name, self._proc.returncode,
-                      self._stderr.decode(errors="replace").strip()[-500:])
+            log.error(
+                "[%s] ffmpeg failed (%s): %s",
+                self.name,
+                self._proc.returncode,
+                self._stderr.decode(errors="replace").strip()[-500:],
+            )
         log.info("[%s] stopped after %d chunks", self.name, self.chunks)
         self.finished.set()
 
@@ -134,8 +180,9 @@ class MediaSource(Node):
         for line in lines[done:]:
             name, start, end = line.rsplit(",", 2)
             path = os.path.join(self.dir, name)
-            seg = MediaSegment(self.chunks, REALTIME, round(float(start), 3), round(float(end), 3), path=path,
-                                    closed_at=self.clock())
+            seg = MediaSegment(
+                self.chunks, REALTIME, round(float(start), 3), round(float(end), 3), path=path, closed_at=self.clock()
+            )
             self.chunks += 1
             self.graph.push(seg, source=self)
         return len(lines)
@@ -159,7 +206,7 @@ class MediaSource(Node):
             return
         if self._proc.poll() is None:
             try:
-                self._proc.stdin.write(b"q")   # ffmpeg finishes the current chunk and exits
+                self._proc.stdin.write(b"q")  # ffmpeg finishes the current chunk and exits
                 self._proc.stdin.flush()
             except (BrokenPipeError, OSError, ValueError):
                 pass

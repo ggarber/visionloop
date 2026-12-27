@@ -46,7 +46,7 @@ class TransportNode(Node):
             if not codec.can_send(t):
                 raise TypeError("%s can't be sent: register a codec with visionloop.transport.register" % t.__name__)
         self.name = name or ("TransportNode(server)" if server else "TransportNode")
-        self.ended = threading.Event()   # the peer's End arrived
+        self.ended = threading.Event()  # the peer's End arrived
         self.closed = threading.Event()  # the peer is gone
         self._received = []
         self._cond = threading.Condition()
@@ -69,7 +69,7 @@ class TransportNode(Node):
     # -- peer -> this graph --------------------------------------------------------
     def _on_message(self, message):
         item = codec.decode(message, self._ctx)
-        item.source = self   # `source` never travels: here it is this node
+        item.source = self  # `source` never travels: here it is this node
         with self._cond:
             self._received.append(item)
             self._cond.notify_all()
@@ -92,8 +92,9 @@ class TransportNode(Node):
         """The first item of `data_type` received from the peer, or None on timeout or if the peer
         went away without sending one."""
         with self._cond:
-            ok = self._cond.wait_for(lambda: any(isinstance(i, data_type) for i in self._received)
-                                     or self.closed.is_set(), timeout)
+            ok = self._cond.wait_for(
+                lambda: any(isinstance(i, data_type) for i in self._received) or self.closed.is_set(), timeout
+            )
             if not ok:
                 return None
             return next((i for i in self._received if isinstance(i, data_type)), None)

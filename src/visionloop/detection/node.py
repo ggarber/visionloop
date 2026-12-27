@@ -16,8 +16,11 @@ def objects_query(objects, threshold=None):
     objects = [str(o) for o in objects]
     if not objects:
         raise ValueError("DetectionNode needs a Query or at least one object to detect")
-    return Query(criteria={o: o for o in objects}, targets=objects,
-                 threshold=OBJECTS_THRESHOLD if threshold is None else threshold)
+    return Query(
+        criteria={o: o for o in objects},
+        targets=objects,
+        threshold=OBJECTS_THRESHOLD if threshold is None else threshold,
+    )
 
 
 class DetectionNode(Node):

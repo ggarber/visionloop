@@ -21,8 +21,9 @@ class CountFrames(Detector):
 
     def detect(self, clip, query):
         n = len(clip.frames)
-        return DetectionResult(n > 0, 1.0 if n else 0.0, {"frames": 1.0 if n else 0.0}, list(query.targets), {"n": n},
-                         clip.duration_s)
+        return DetectionResult(
+            n > 0, 1.0 if n else 0.0, {"frames": 1.0 if n else 0.0}, list(query.targets), {"n": n}, clip.duration_s
+        )
 
 
 def detection_node(**opts):
@@ -32,14 +33,23 @@ def detection_node(**opts):
 class TimeWindowsTest(unittest.TestCase):
     def test_batch_then_realtime_and_short_tail_merged(self):
         windows = time_windows(25.5, buffered_s=12.0, lengths={"batch": 10.0, "realtime": 4.0})
-        self.assertEqual([(w.mode, w.start_s, w.end_s) for w in windows], [
-            ("batch", 0.0, 10.0), ("batch", 10.0, 12.0), ("realtime", 12.0, 16.0), ("realtime", 16.0, 20.0),
-            ("realtime", 20.0, 24.0), ("realtime", 24.0, 25.5)])
+        self.assertEqual(
+            [(w.mode, w.start_s, w.end_s) for w in windows],
+            [
+                ("batch", 0.0, 10.0),
+                ("batch", 10.0, 12.0),
+                ("realtime", 12.0, 16.0),
+                ("realtime", 16.0, 20.0),
+                ("realtime", 20.0, 24.0),
+                ("realtime", 24.0, 25.5),
+            ],
+        )
 
     def test_overlapping_time_windows(self):
         windows = time_windows(8.0, buffered_s=0.0, lengths={"batch": 4.0, "realtime": 4.0}, overlap_s=2.0)
-        self.assertEqual([(w.mode, w.start_s, w.end_s) for w in windows], [
-            ("realtime", 0.0, 4.0), ("realtime", 2.0, 8.0)])
+        self.assertEqual(
+            [(w.mode, w.start_s, w.end_s) for w in windows], [("realtime", 0.0, 4.0), ("realtime", 2.0, 8.0)]
+        )
 
 
 @unittest.skipUnless(HAVE_FFMPEG, "needs ffmpeg")
@@ -48,9 +58,27 @@ class StreamSourceTest(unittest.TestCase):
         self.dir = tempfile.mkdtemp()
         self.path = os.path.join(self.dir, "test.mp4")
         # 12 s of test pattern, a keyframe and a fragment every second
-        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=160x120:rate=10:duration=12",
-                        "-c:v", "libx264", "-g", "10", "-pix_fmt", "yuv420p",
-                        "-movflags", "frag_keyframe+empty_moov+default_base_moof", self.path], check=True)
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc=size=160x120:rate=10:duration=12",
+                "-c:v",
+                "libx264",
+                "-g",
+                "10",
+                "-pix_fmt",
+                "yuv420p",
+                "-movflags",
+                "frag_keyframe+empty_moov+default_base_moof",
+                self.path,
+            ],
+            check=True,
+        )
 
     def tearDown(self):
         shutil.rmtree(self.dir, ignore_errors=True)
@@ -70,13 +98,15 @@ class StreamSourceTest(unittest.TestCase):
         source.end(self.path)
         graph.end(30)
         files = [s.path for s in segments]
-        self.assertTrue(all(os.path.exists(p) for p in files))   # decoding leaves the files...
+        self.assertTrue(all(os.path.exists(p) for p in files))  # decoding leaves the files...
         graph.close()
         self.assertFalse(any(os.path.exists(p) for p in files))  # ...until the graph is closed
         self.assertFalse(os.path.exists(source.dir))
         self.assertTrue(source.fragmented)
-        self.assertEqual([(s.mode, s.start_s) for s in segments],
-                         [("batch", 0.0), ("batch", 4.0), ("realtime", 8.0), ("realtime", 10.0)])
+        self.assertEqual(
+            [(s.mode, s.start_s) for s in segments],
+            [("batch", 0.0), ("batch", 4.0), ("realtime", 8.0), ("realtime", 10.0)],
+        )
         self.assertEqual(len(segments), 4)
         self.assertTrue(all(s.frames for s in segments))
         # the DetectionResult carries the decoded MediaSegment
@@ -94,8 +124,8 @@ class StreamSourceTest(unittest.TestCase):
 
         async def run():
             a, b = await asyncio.gather(seg.decode(fps=1.0), seg.decode(fps=1.0))  # at the same time: one decode
-            c = await seg.decode(fps=1.0)                                          # later: cached
-            d = await seg.decode(fps=0.5)                                          # other options: another decode
+            c = await seg.decode(fps=1.0)  # later: cached
+            d = await seg.decode(fps=0.5)  # other options: another decode
             return a, b, c, d
 
         MediaSegment._decode = counted
@@ -109,10 +139,10 @@ class StreamSourceTest(unittest.TestCase):
         self.assertEqual(calls, [(1.0, 32, 512), (0.5, 32, 512)])
         self.assertIs(a, seg)
         self.assertEqual(len(a.frames), 12)
-        self.assertEqual(seg.end_s, 12.0)               # filled in from the decoded duration
+        self.assertEqual(seg.end_s, 12.0)  # filled in from the decoded duration
         self.assertIn("decode_s", seg.timings)
         self.assertIn("queued_s", seg.timings)
-        self.assertTrue(os.path.exists(self.path))      # decoding doesn't delete the file
+        self.assertTrue(os.path.exists(self.path))  # decoding doesn't delete the file
 
     def test_decode_cut_segment(self):
         seg = MediaSegment(1, "batch", 4.0, 8.0, path=self.path, cut=True)
@@ -144,8 +174,10 @@ class StreamSourceTest(unittest.TestCase):
         graph.subscribe(Error, graph_errors.append)
         graph.push(MediaSegment(3, "batch", 0.0, 4.0, path=bad))
         graph.close(30)
-        self.assertEqual([(e.node, e.segment.index, isinstance(e.exception, ValueError)) for e in graph_errors],
-                         [("DetectionNode", 3, True)])
+        self.assertEqual(
+            [(e.node, e.segment.index, isinstance(e.exception, ValueError)) for e in graph_errors],
+            [("DetectionNode", 3, True)],
+        )
 
     def test_results_point_at_the_decoded_segment(self):
         from visionloop import VisionResult
@@ -164,7 +196,7 @@ class StreamSourceTest(unittest.TestCase):
         graph.push(seg)
         graph.close(30)
         (d,), (v,) = detections, visions
-        self.assertIs(d.segment, seg)        # CountFrames left it out: the node set it
+        self.assertIs(d.segment, seg)  # CountFrames left it out: the node set it
         self.assertIs(v.segment, seg)
         self.assertIs(v.detection, d)
 
@@ -191,9 +223,27 @@ class StreamSourceTest(unittest.TestCase):
         source = StreamSource(graph, buffered_s=0.0, batch_s=4.0, realtime_s=4.0, overlap_s=2.0, workdir=self.dir)
         # 8 s of 2s fragments -> window 0: 0-4s (4s), window 1: 2-8s (6s)
         path_8s = os.path.join(self.dir, "test8.mp4")
-        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=160x120:rate=10:duration=8",
-                        "-c:v", "libx264", "-g", "20", "-pix_fmt", "yuv420p",
-                        "-movflags", "frag_keyframe+empty_moov+default_base_moof", path_8s], check=True)
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc=size=160x120:rate=10:duration=8",
+                "-c:v",
+                "libx264",
+                "-g",
+                "20",
+                "-pix_fmt",
+                "yuv420p",
+                "-movflags",
+                "frag_keyframe+empty_moov+default_base_moof",
+                path_8s,
+            ],
+            check=True,
+        )
         with open(path_8s, "rb") as f:
             while chunk := f.read(4096):
                 source.feed(chunk)
@@ -210,9 +260,27 @@ class StreamSourceTest(unittest.TestCase):
         source = StreamSource(graph, buffered_s=0.0, batch_s=4.0, realtime_s=4.0, overlap_s=2.0, workdir=self.dir)
         # Two 4s fragments -> window 0: 0-4s (4s), window 1: 2-8s (6s with 2s trimmed from frag 0)
         path_4s = os.path.join(self.dir, "test4s.mp4")
-        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=160x120:rate=10:duration=8",
-                        "-c:v", "libx264", "-g", "40", "-pix_fmt", "yuv420p",
-                        "-movflags", "frag_keyframe+empty_moov+default_base_moof", path_4s], check=True)
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc=size=160x120:rate=10:duration=8",
+                "-c:v",
+                "libx264",
+                "-g",
+                "40",
+                "-pix_fmt",
+                "yuv420p",
+                "-movflags",
+                "frag_keyframe+empty_moov+default_base_moof",
+                path_4s,
+            ],
+            check=True,
+        )
         with open(path_4s, "rb") as f:
             while chunk := f.read(4096):
                 source.feed(chunk)
