@@ -342,6 +342,19 @@ class LifecycleTest(unittest.TestCase):
         self.assertNotIn(("a", "End"), log)
         self.assertEqual(log[-1], ("a", "close"))
 
+    def test_context_manager_closes_and_cancels_on_error(self):
+        log = []
+        with Graph([self.Recorder("a", log)]):
+            pass
+        self.assertIn(("a", "End"), log)
+        self.assertEqual(log[-1], ("a", "close"))
+
+        err_log = []
+        with self.assertRaises(RuntimeError), Graph([self.Recorder("b", err_log)]):
+            raise RuntimeError("boom")
+        self.assertNotIn(("b", "End"), err_log)
+        self.assertEqual(err_log[-1], ("b", "close"))
+
 
 if __name__ == "__main__":
     unittest.main()

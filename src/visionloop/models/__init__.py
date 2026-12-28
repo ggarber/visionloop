@@ -8,12 +8,13 @@ The implementations import their heavy dependencies (torch, httpx) only when bui
 from .anthropic import AnthropicModel, anthropic_credentials
 from .base import Model
 from .gemini import GeminiModel, gemini_credentials
-from .hosted import HostedModel, own_turn, parse_tool_calls
+from .hosted import CosmosModel, HostedModel, own_turn, parse_tool_calls
 from .ollama import OllamaModel, ollama_base_url
 from .openai import OpenAIModel, openai_credentials
 
 __all__ = [
     "AnthropicModel",
+    "CosmosModel",
     "GeminiModel",
     "HostedModel",
     "Model",

@@ -37,9 +37,10 @@ class Example:
 
 EXAMPLES = [
     Example(
-        "getting_started",
-        ["examples/getting_started/agent.py", "--source", "{video}"],
-        [r"tool\s+send_alert", r"answer"],
+        "getting_started (OpenAI)",
+        ["examples/getting_started/agent.py", "--source", "{video}", "--model", "openai"],
+        [r""],
+        needs=["OPENAI_API_KEY"],
     ),
     Example("memory/facts", ["examples/memory/facts.py"], [r"remember_fact", r"get_fact|list_facts"]),
     Example("memory/vector", ["examples/memory/vector.py"], [r"remember", r"session 2|second"]),

@@ -3,7 +3,7 @@ import time
 
 from ..data import MediaSegment
 from ..graph import Node, prepare
-from .base import Query
+from .base import Detector, Query
 
 OBJECTS_THRESHOLD = 0.5
 
@@ -34,8 +34,10 @@ class DetectionNode(Node):
       name is a label and a target, and `threshold` defaults to 0.5. With the default YOLO detector
       the names are COCO classes.
 
-    `detector` is any Detector, YoloDetector() by default (built here, loaded when the graph is
-    built or on first use). `threshold` overrides the query's. `name` names the node (e.g. when a
+    `detector` is any Detector, YoloDetector() by default (first argument, consistent with
+    VisionNode(model, ...) and AgentNode(model, ...)). `query` is a `Query` or object names
+    (`["person"]`); as a shorthand you can pass `DetectionNode(["person"])` with a single argument
+    to use YoloDetector(). `threshold` overrides the query's. `name` names the node (e.g. when a
     graph has two).
 
     It decodes the segment (`await segment.decode(fps, max_count, max_px)`: decoded once per set of
@@ -47,8 +49,9 @@ class DetectionNode(Node):
 
     def __init__(
         self,
-        query,
         detector=None,
+        query=None,
+        *,
         threshold=None,
         fps=2.0,
         max_count=32,
@@ -56,6 +59,12 @@ class DetectionNode(Node):
         name=None,
         detect_bounding_box=True,
     ):
+        if query is None and not isinstance(detector, Detector) and detector is not None:
+            query, detector = detector, None
+        if isinstance(query, Detector):
+            raise TypeError("DetectionNode takes (detector, query), not (query, detector)")
+        if query is None:
+            raise ValueError("DetectionNode needs a Query or at least one object to detect")
         if isinstance(query, Query):
             if threshold is not None:
                 query = dataclasses.replace(query, threshold=threshold)

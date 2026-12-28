@@ -554,7 +554,7 @@ class GraphReconfigureToolsTest(unittest.TestCase):
                 return "Throttled VisionNode to 1 chunk every 5.", [], {"s": 0.0}
 
         vision_model = StubVisionModel()
-        detect = DetectionNode(Query({"person": "person", "nothing": "nothing"}, ["person"], 0.5), AlwaysDetected())
+        detect = DetectionNode(AlwaysDetected(), Query({"person": "person", "nothing": "nothing"}, ["person"], 0.5))
         vision = VisionNode(vision_model, "Describe.", skip_if_busy=False)
         agent = AgentNode(
             ThrottleAgentModel(), "Save resources when the image hasn't changed.", events=EVENTS, graph_tools=True
@@ -617,7 +617,7 @@ class GraphReconfigureToolsTest(unittest.TestCase):
                 return "ok", {"s": 0.0}
 
         detector = CountingDetector()
-        detect = DetectionNode(Query({"person": "person", "nothing": "nothing"}, ["person"], 0.5), detector)
+        detect = DetectionNode(detector, Query({"person": "person", "nothing": "nothing"}, ["person"], 0.5))
         vision = VisionNode(StubVision(), "Describe.")
         agent = AgentNode(FakeModel([]), "s", graph_tools=True)
         g = Graph([detect, vision, agent])

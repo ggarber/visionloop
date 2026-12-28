@@ -125,16 +125,6 @@ class MediaSegment(Event):
 
 
 @dataclass(eq=False)
-class ReleasedSegment(Event):
-    """A segment a RingBuffer let through: the ones it had stored when something was detected
-    (`segment.mode` BATCH), then the live ones (REALTIME) until nothing is detected for a while.
-    It's its own type so a TransportNode can send just these and not every captured segment;
-    the peer receives a plain MediaSegment."""
-
-    segment: MediaSegment
-
-
-@dataclass(eq=False)
 class DetectionResult(Event):
     """What a detector found in a segment. `label_probabilities` has P(label) for every label it was
     asked about; `targets` are the labels that count; `detected` is P(any target) >= threshold.

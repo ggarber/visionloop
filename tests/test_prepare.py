@@ -75,7 +75,7 @@ class GraphPrepareTest(unittest.TestCase):
         model, detector, memory = CountingModel(), CountingDetector(), CountingMemory()
         g = Graph(
             [
-                DetectionNode(query(), detector),
+                DetectionNode(detector, query()),
                 AgentNode(model, "Watch.", memory=memory, memory_tools=False),
                 VisionNode(model, "Describe."),
             ]
@@ -123,7 +123,7 @@ class GraphPrepareTest(unittest.TestCase):
                 raise RuntimeError("no network")
 
         with self.assertRaises(RuntimeError):
-            Graph([DetectionNode(query(), Broken())])
+            Graph([DetectionNode(Broken(), query())])
 
 
 class ConstructorsLoadNothingTest(unittest.TestCase):
@@ -168,7 +168,7 @@ class ConstructorsLoadNothingTest(unittest.TestCase):
     def test_yolo_detector_downloads_nothing_until_prepared(self):
         with mock.patch("visionloop.detection.yolo._fetch") as fetch:
             detector = YoloDetector()
-            node = DetectionNode("person", detector)
+            node = DetectionNode(detector, "person")
             fetch.assert_not_called()
             with mock.patch.object(YoloDetector, "load") as load:
                 g = Graph([node])

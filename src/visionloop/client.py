@@ -77,7 +77,7 @@ class Client:
         from .detection import DetectionNode
 
         self.camera = MediaSource(device=device, source=source, chunk_s=chunk_s, **camera_options)
-        self.detection = DetectionNode(objects, detector, threshold=threshold, fps=detect_fps) if objects else None
+        self.detection = DetectionNode(detector, objects, threshold=threshold, fps=detect_fps) if objects else None
         self.link = TransportNode(
             url,
             send=[MediaSegment, End, *send],

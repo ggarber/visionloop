@@ -150,7 +150,7 @@ def main():
     graph = Graph(
         [
             link,  # the client's chunks arrive here
-            DetectionNode(["movement"], MotionDetector(), threshold=0.3),
+            DetectionNode(MotionDetector(), ["movement"], threshold=0.3),
             planner,
         ],
         name="server",

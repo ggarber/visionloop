@@ -18,6 +18,7 @@ from .base import Model
 log = logging.getLogger(__name__)
 
 _TOOL_CALL = re.compile(r"<tool_call>\s*<function=([^>\s]+)>(.*?)</function>\s*</tool_call>", re.S)
+_JSON_TOOL_CALL = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.S)
 _PARAM = re.compile(r"<parameter=([^>\s]+)>\n?(.*?)\n?</parameter>", re.S)
 _THINK = re.compile(r"<think>.*?</think>", re.S)
 _SPECIAL = re.compile(r"<\|[a-z_]+\|>")
@@ -55,7 +56,23 @@ def parse_tool_calls(text):
         }
         for name, body in _TOOL_CALL.findall(text)
     ]
-    content = _TOOL_CALL.sub("", text).strip()
+    for raw_json in _JSON_TOOL_CALL.findall(text):
+        try:
+            obj = json.loads(raw_json)
+        except ValueError:
+            continue
+        if isinstance(obj, dict) and "name" in obj:
+            args = obj.get("arguments") or {}
+            if isinstance(args, str):
+                args = _parse_value(args)
+            calls.append(
+                {
+                    "id": "call_" + uuid.uuid4().hex[:8],
+                    "name": obj["name"],
+                    "arguments": args if isinstance(args, dict) else {},
+                }
+            )
+    content = _JSON_TOOL_CALL.sub("", _TOOL_CALL.sub("", text)).strip()
     return content, calls
 
 
@@ -67,12 +84,13 @@ class HostedModel(Model):
     built (Graph(..., prepare=True), the default). `device`, `processor`, `model` and `gpu_name`
     are set once it is prepared (`device` is the requested one until then)."""
 
-    def __init__(self, model_id="Qwen/Qwen3.5-2B", device="", thinking=False):
+    def __init__(self, model_id="Qwen/Qwen3.5-2B", device="", thinking=False, *, trust_remote_code=False):
         """`device`: empty picks cuda, then mps, then cpu. `thinking`: the default for calls that
-        don't say."""
+        don't say. `trust_remote_code`: passed to `from_pretrained` for custom model classes."""
         self.model_id = model_id
         self.device = device
         self.thinking = thinking
+        self.trust_remote_code = trust_remote_code
         self.processor = None
         self.model = None
         self.gpu_name = None
@@ -103,9 +121,11 @@ class HostedModel(Model):
                 dtype = torch.float32  # cpu, and mps for local runs
             started = time.monotonic()
             log.info("Loading %s on %s (%s)", self.model_id, device, dtype)
-            processor = AutoProcessor.from_pretrained(self.model_id)
+            processor = AutoProcessor.from_pretrained(self.model_id, trust_remote_code=self.trust_remote_code)
             # Straight onto the GPU: no full CPU copy first.
-            model = AutoModelForImageTextToText.from_pretrained(self.model_id, dtype=dtype, device_map=device).eval()
+            model = AutoModelForImageTextToText.from_pretrained(
+                self.model_id, dtype=dtype, device_map=device, trust_remote_code=self.trust_remote_code
+            ).eval()
             # Stop at the end of the model's turn. The checkpoint's config only names <|endoftext|>, so
             # without this the model runs past <|im_end|> and writes the next turns itself, including
             # made-up tool results and more tool calls.
@@ -136,13 +156,22 @@ class HostedModel(Model):
         # The whole call holds the lock, preprocessing too: the tokenizer isn't safe to share
         # between threads ("Already borrowed"), and the GPU runs one generation at a time anyway.
         with self._lock:
-            text = self.processor.apply_chat_template(
-                messages,
-                tools=tools or None,
-                add_generation_prompt=True,
-                tokenize=False,
-                enable_thinking=self.thinking if thinking is None else thinking,
-            )
+            enable_thinking = self.thinking if thinking is None else thinking
+            try:
+                text = self.processor.apply_chat_template(
+                    messages,
+                    tools=tools or None,
+                    add_generation_prompt=True,
+                    tokenize=False,
+                    enable_thinking=enable_thinking,
+                )
+            except TypeError:
+                text = self.processor.apply_chat_template(
+                    messages,
+                    tools=tools or None,
+                    add_generation_prompt=True,
+                    tokenize=False,
+                )
             kwargs = {}
             if video is not None:
                 frames, fps = video
@@ -152,8 +181,9 @@ class HostedModel(Model):
                         VideoMetadata(total_num_frames=len(frames), fps=fps, frames_indices=list(range(len(frames))))
                     ],
                     "do_sample_frames": False,  # frames are already sampled
-                    "cap_pixels_per_frame": True,  # reference per-frame pixel cap: fewer tokens
                 }
+                if "qwen3_5" in type(self.processor).__name__.lower():
+                    kwargs["cap_pixels_per_frame"] = True  # reference per-frame pixel cap: fewer tokens
             inputs = self.processor(text=[text], return_tensors="pt", **kwargs).to(self.device)
             with self._torch.inference_mode():
                 out = self.model.generate(
@@ -180,3 +210,16 @@ class HostedModel(Model):
         text, stats = self.generate(messages, tools=tools, max_new_tokens=max_new_tokens, thinking=thinking)
         content, calls = parse_tool_calls(text)
         return content, calls, stats
+
+
+class CosmosModel(HostedModel):
+    """NVIDIA Cosmos-Reason2 (or Cosmos-Reason1) vision-language model in this process.
+
+    Runs `nvidia/Cosmos-Reason2-2B` (or `nvidia/Cosmos-Reason2-8B`, `nvidia/Cosmos-Reason1-7B`)
+    via Hugging Face `transformers` with `trust_remote_code=True`. Requires accepting the model's
+    license on Hugging Face (`huggingface-cli login`) for gated checkpoints, or serve it via
+    NVIDIA NIM / vLLM with `OpenAIModel(..., base_url=...)`.
+    """
+
+    def __init__(self, model_id="nvidia/Cosmos-Reason2-2B", device="", thinking=False, *, trust_remote_code=True):
+        super().__init__(model_id=model_id, device=device, thinking=thinking, trust_remote_code=trust_remote_code)

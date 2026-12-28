@@ -8,11 +8,11 @@ import tempfile
 import threading
 import unittest
 
-from visionloop import BATCH, REALTIME, AgentResult, DetectionResult, End, Graph, MediaSegment, ReleasedSegment
+from visionloop import BATCH, REALTIME, AgentResult, DetectionResult, End, Graph, MediaSegment
 from visionloop.client import Client
 from visionloop.detection import DetectionNode, Detector
 from visionloop.media import MediaSource, RingBuffer, camera_input
-from visionloop.transport import TransportNode, codec, memory_pair
+from visionloop.transport import TransportNode, memory_pair
 
 HAVE_FFMPEG = shutil.which("ffmpeg") is not None and shutil.which("ffprobe") is not None
 
@@ -183,15 +183,6 @@ class RingBufferTest(unittest.TestCase):
         _, out = self.run_ring(set(), n=3, trigger=False)
         self.assertEqual(out, [(0, REALTIME), (1, REALTIME), (2, REALTIME)])
 
-    def test_released_segment_travels_as_a_segment(self):
-        message = codec.encode(ReleasedSegment(MediaSegment(4, BATCH, 16.0, 20.0)))
-        self.assertEqual(message["type"], "MediaSegment")
-        ctx = codec.DecodeContext()
-        got = codec.decode(message, ctx)
-        ctx.cleanup()
-        self.assertIsInstance(got, MediaSegment)
-        self.assertEqual((got.index, got.mode), (4, BATCH))
-
 
 @unittest.skipUnless(HAVE_FFMPEG, "needs ffmpeg")
 class TransportRingBufferTest(unittest.TestCase):
@@ -222,7 +213,7 @@ class TransportRingBufferTest(unittest.TestCase):
             server_link2 = TransportNode(s_end2, server=True)
             server2 = Graph([server_link2])
             got_gated = collect(server2, MediaSegment)
-            det = DetectionNode("person", IndexDetector({2}))
+            det = DetectionNode(IndexDetector({2}), "person")
             client_link2 = TransportNode(c_end2, send=[MediaSegment, End], buffer_s=4, idle_s=4)
             client2 = Graph([MediaSource(source=video, chunk_s=2, realtime=False, workdir=d), det, client_link2])
             self.assertIsNotNone(client_link2._ring)
@@ -246,7 +237,7 @@ class ObjectNamesDetectionTest(unittest.TestCase):
         try:
             video = os.path.join(d, "in.mp4")
             make_video(video, 4)
-            node = DetectionNode("person, dog", IndexDetector({0}))
+            node = DetectionNode(IndexDetector({0}), "person, dog")
             self.assertEqual(node.objects, ["person", "dog"])
             graph = Graph([node])
             out = collect(graph, DetectionResult)

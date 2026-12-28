@@ -595,6 +595,16 @@ class Graph:
             return not self._thread.is_alive()
         return mark.event.wait(timeout)
 
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        if exc_type is not None:
+            self.cancel(wait=True)
+        else:
+            self.close()
+        return False
+
     def close(self, timeout=None):
         """Ends the stream if end() wasn't called (End, after everything queued so far), waits
         until everything queued and the tracked background work have been handled, then releases
