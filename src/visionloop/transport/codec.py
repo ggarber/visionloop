@@ -13,6 +13,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import threading
 
 from ..data import (
     AgentResult,
@@ -55,6 +56,17 @@ def can_send(cls):
     return cls in _NAMES or cls in _ALIASES
 
 
+def wire_name(cls):
+    """Wire name for a registered class, or None if not registered."""
+    return _NAMES.get(cls)
+
+
+def resolve(name):
+    """Class for a wire name, or None if unknown."""
+    entry = _CODECS.get(name)
+    return None if entry is None else entry[0]
+
+
 def encode(obj):
     convert = _ALIASES.get(type(obj))
     if convert is not None:
@@ -95,10 +107,13 @@ class DecodeContext:
     def __init__(self, workdir=None):
         self.dir = tempfile.mkdtemp(prefix="visionloop-recv-", dir=workdir)
         self._n = 0
+        self._lock = threading.Lock()
 
     def write(self, data, suffix=".mp4"):
-        self._n += 1
-        path = os.path.join(self.dir, "%05d%s" % (self._n, suffix))
+        with self._lock:
+            self._n += 1
+            n = self._n
+        path = os.path.join(self.dir, "%05d%s" % (n, suffix))
         with open(path, "wb") as f:
             f.write(data)
         return path

@@ -49,6 +49,8 @@ class OpenAIModel(Model):
     at any OpenAI-compatible server (vLLM, Ollama, a proxy). `detail` is the image detail the
     VisionNode's frames are sent with. `thinking` is ignored: it has no switch in this API."""
 
+    _max_tokens_key = "max_completion_tokens"
+
     def __init__(self, model="gpt-4.1-mini", api_key=None, base_url=None, timeout_s=60, detail="low"):
         self.model = model
         self._key, self.base_url = openai_credentials(api_key, base_url, type(self).__name__)
@@ -143,7 +145,7 @@ class OpenAIModel(Model):
         return out
 
     def _complete(self, messages, tools=None, video=None, max_new_tokens=512, **extra):
-        body = {"messages": self.messages(messages, video), "max_completion_tokens": max_new_tokens, **extra}
+        body = {"messages": self.messages(messages, video), self._max_tokens_key: max_new_tokens, **extra}
         if tools:
             body["tools"] = tools
         data, seconds = self.request(body)

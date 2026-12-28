@@ -251,6 +251,8 @@ class AgentNode(Node):
         max_new_tokens=300,
         thinking=None,
         require_detection=True,
+        trigger=None,
+        trigger_mode="any",
         error_text=error_text,
         memory=None,
         recall_k=5,
@@ -267,6 +269,19 @@ class AgentNode(Node):
         unknown = [e for e in self.events if e not in EVENTS]
         if unknown or not self.events:
             raise ValueError("events must be some of VisionResult, DetectionResult, got %r" % (events,))
+        if trigger_mode not in ("any", "all"):
+            raise ValueError("trigger_mode must be 'any' or 'all', got %r" % (trigger_mode,))
+        self.trigger_mode = trigger_mode
+        if trigger is None or trigger is False:
+            self.trigger = trigger
+        else:
+            items = trigger if isinstance(trigger, (tuple, list, set)) else (trigger,)
+            for item in items:
+                if item not in EVENTS and not isinstance(item, Node):
+                    raise ValueError(
+                        "trigger entries must be DetectionResult, VisionResult, or a VisionNode, got %r" % (item,)
+                    )
+            self.trigger = tuple(items)
         self.model = model
         self.system_prompt = system_prompt
         if prompt_template is None:
@@ -280,6 +295,8 @@ class AgentNode(Node):
         self.require_detection = require_detection
         self.error_text = error_text
         self.detected = False
+        self._triggers = ()
+        self._seen_triggers = set()
         self.transcript = None
         self.memory = memory
         self.recall_k = recall_k
@@ -299,10 +316,30 @@ class AgentNode(Node):
                 if t.name not in self.tools:
                     self.tools.add(t)
 
+    def _resolve_triggers(self):
+        if not self.require_detection or self.trigger is False:
+            return ()
+        if self.trigger is not None:
+            return self.trigger
+        nodes = self.graph.nodes if self.graph is not None else ()
+        from ..detection.node import DetectionNode
+        from ..vision.node import VisionNode
+
+        if any(isinstance(n, VisionNode) for n in nodes):
+            return (VisionResult,)
+        if any(isinstance(n, DetectionNode) for n in nodes) or DetectionResult in self.events:
+            return (DetectionResult,)
+        return (VisionResult,)
+
     def setup(self):
-        if DetectionResult in self.events:
+        self._triggers = self._resolve_triggers()
+        need_detection = DetectionResult in self.events or DetectionResult in self._triggers
+        need_vision = VisionResult in self.events or any(
+            t is VisionResult or isinstance(t, Node) for t in self._triggers
+        )
+        if need_detection:
             self.subscribe(DetectionResult, self.on_detection)
-        if VisionResult in self.events:
+        if need_vision:
             self.subscribe(VisionResult, self.on_vision)
         self.subscribe(Error, self.on_error)
         self.subscribe(End, self.on_end)
@@ -316,19 +353,37 @@ class AgentNode(Node):
             await self.publish(ContextUpdate(self.context.add(segment, text, kind), segment))
 
     async def on_detection(self, d):
-        self.detected = self.detected or d.detected
-        await self._line(d.segment, d.short(), "detection")
+        if d.detected:
+            self.detected = True
+            self._seen_triggers.add(DetectionResult)
+            if d.source is not None:
+                self._seen_triggers.add(d.source)
+        if DetectionResult in self.events:
+            await self._line(d.segment, d.short(), "detection")
 
     async def on_vision(self, v):
-        if DetectionResult not in self.events:  # no DetectionResult to tell: the described segment counts
-            self.detected = self.detected or v.detection is None or bool(v.detection.detected)
-        await self._line(v.segment, v.text, "perception")
+        counts = True if self.trigger is not None else (v.detection is None or bool(v.detection.detected))
+        if counts:
+            self._seen_triggers.add(VisionResult)
+            if v.source is not None:
+                self._seen_triggers.add(v.source)
+            if DetectionResult not in self.events:  # no DetectionResult to tell: the described segment counts
+                self.detected = self.detected or v.detection is None or bool(v.detection.detected)
+        if VisionResult in self.events:
+            await self._line(v.segment, v.text, "perception")
 
     async def on_error(self, e):
         await self._line(e.segment, self.error_text(e), "error")
 
+    def _should_run(self):
+        if not self.require_detection or self.trigger is False or not self._triggers:
+            return True
+        if self.trigger_mode == "all":
+            return all(t in self._seen_triggers for t in self._triggers)
+        return any(t in self._seen_triggers for t in self._triggers)
+
     async def on_end(self, _):
-        if self.require_detection and not self.detected:
+        if not self._should_run():
             return
         result = await self.respond()
         if self.memory is not None and self.remember_session:

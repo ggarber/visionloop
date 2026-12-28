@@ -61,7 +61,9 @@ nav:
           - "AgentNode, Context, Tools": agent.md
           - Memory: memory.md
           - Notifications: notify.md
-  - Models: models.md
+  - Models:
+      - Overview: models.md
+      - "Supported Models & Detectors": providers.md
   - Reference:
       - API reference: api.md
       - Utilities: utils.md
