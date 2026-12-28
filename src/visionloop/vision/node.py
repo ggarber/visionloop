@@ -2,7 +2,7 @@ import asyncio
 import logging
 import time
 
-from ..data import DetectionResult, VisionResult, fmt_time
+from ..data import DetectionResult, MediaSegment, VisionResult, fmt_time
 from ..graph import Node, prepare
 from ..utils import SkipIfBusy
 
@@ -14,6 +14,28 @@ PROMPT_TEMPLATE = "{segment}An object detector checked this clip:\n{detection_su
 SEGMENT_TEMPLATE = "This clip is {start}-{end} of a longer recording ({mode_hint}).\n"
 MODE_HINTS = {"batch": "recorded earlier, not live", "realtime": "live video"}
 OVERLAP_GAP_S = 0.5  # the most a segment may start after the previous one ends and still overlap it
+
+
+def _seg_end(seg):
+    if seg is None:
+        return None
+    return seg.end_s if seg.end_s is not None else seg.start_s + seg.duration_s
+
+
+def _group_summary(group, total_s):
+    detected = [d for d in group if d.detected]
+    if not detected:
+        return group[0].summary()
+    best = {}
+    for d in detected:
+        for p, label in d._top():
+            if p >= 0.05 and p > best.get(label, 0.0):
+                best[label] = p
+    if not best:
+        return detected[0].summary()
+    ranked = sorted(((p, label) for label, p in best.items()), reverse=True)
+    parts = ", ".join("%s (p=%.2f)" % (label, p) for p, label in ranked)
+    return "Detected in a %.1fs clip: %s." % (total_s, parts)
 
 
 def _segment_name(seg):
@@ -70,6 +92,7 @@ class VisionNode(Node):
         skip_if_busy=True,
         throttle=None,
         overlap_s=0.0,
+        window_s=0.0,
     ):
         self.model = model
         self.system_prompt = system_prompt
@@ -83,7 +106,9 @@ class VisionNode(Node):
         self.throttle = throttle if throttle is not None else (SkipIfBusy() if skip_if_busy else None)
         self.skipped = 0
         self.overlap_s = max(0.0, float(overlap_s or 0.0))
-        self._previous = None  # the last DetectionResult with decoded frames, for the overlap
+        self.window_s = max(0.0, float(window_s or 0.0))
+        self._history = []  # recent contiguous DetectionResults with decoded frames, for overlap
+        self._pending = []  # DetectionResults buffered for the current window_s group
 
     def setup(self):
         self.subscribe(DetectionResult, self.on_detection)
@@ -92,17 +117,99 @@ class VisionNode(Node):
         """The model downloads and loads now (Graph(..., prepare=True))."""
         prepare(self.model)
 
+    def _record_history(self, detection):
+        if not self.overlap_s:
+            return
+        seg = detection.segment
+        if seg is None or not seg.frames:
+            return
+        if self._history:
+            prev_end = _seg_end(self._history[-1].segment)
+            if prev_end is None or not (0 <= seg.start_s - prev_end <= OVERLAP_GAP_S):
+                self._history.clear()
+        self._history.append(detection)
+        end = _seg_end(seg)
+        if end is not None:
+            cutoff = end - self.overlap_s - OVERLAP_GAP_S
+            while len(self._history) > 1 and (_seg_end(self._history[0].segment) or 0.0) <= cutoff:
+                self._history.pop(0)
+
+    def flush(self):
+        if self._pending:
+            self._flush_pending()
+
     def on_detection(self, detection):
         if not self.enabled:
             return
-        previous = self._previous
         seg = detection.segment
-        if self.overlap_s and seg is not None and seg.frames:
-            self._previous = detection
-        if self.only_detected and not detection.detected:
+        if self.window_s <= 0:
+            history = list(self._history)
+            self._record_history(detection)
+            if self.only_detected and not detection.detected:
+                return
+            if seg is None or not seg.frames:
+                raise ValueError("VisionNode needs the DetectionResult's decoded MediaSegment (frames)")
+            self._describe_group([detection], history)
             return
-        if seg is None or not seg.frames:
-            raise ValueError("VisionNode needs the DetectionResult's decoded MediaSegment (frames)")
+
+        if self._pending:
+            prev_seg = self._pending[-1].segment
+            prev_end = _seg_end(prev_seg)
+            contiguous = (
+                seg is not None
+                and seg.mode == prev_seg.mode
+                and prev_end is not None
+                and 0 <= seg.start_s - prev_end <= OVERLAP_GAP_S
+            )
+            if not contiguous:
+                self._flush_pending()
+
+        if not self._pending:
+            if self.only_detected and not detection.detected:
+                self._record_history(detection)
+                return
+            if seg is None or not seg.frames:
+                raise ValueError("VisionNode needs the DetectionResult's decoded MediaSegment (frames)")
+            self._pending.append(detection)
+        else:
+            if seg is None or not seg.frames:
+                self._flush_pending()
+                raise ValueError("VisionNode needs the DetectionResult's decoded MediaSegment (frames)")
+            self._pending.append(detection)
+
+        span = _seg_end(self._pending[-1].segment) - self._pending[0].segment.start_s
+        if span >= self.window_s - 0.05:
+            self._flush_pending()
+
+    def _flush_pending(self):
+        group = self._pending
+        self._pending = []
+        history = list(self._history)
+        for d in group:
+            self._record_history(d)
+        self._describe_group(group, history)
+
+    def _describe_group(self, group, history):
+        if len(group) == 1:
+            detection = group[0]
+            seg = detection.segment
+            total_s = seg.duration_s
+            detection_summary = detection.summary()
+        else:
+            first_seg = group[0].segment
+            last_seg = group[-1].segment
+            total_s = sum(d.segment.duration_s for d in group)
+            seg = MediaSegment(
+                first_seg.index,
+                first_seg.mode,
+                first_seg.start_s,
+                _seg_end(last_seg),
+                duration_s=total_s,
+            )
+            detected_items = [d for d in group if d.detected]
+            detection = max(detected_items, key=lambda d: d.probability) if detected_items else group[0]
+            detection_summary = _group_summary(group, total_s)
+
         if self.throttle is not None and not self.throttle.acquire(seg):
             self.skipped += 1
             busy = self.throttle.blocked_by
@@ -113,16 +220,16 @@ class VisionNode(Node):
             log.warning("VisionNode skipped segment %s: %s", _segment_name(seg), why)
             return
         try:
-            frames, overlap = self._frames(seg, previous)
+            frames, overlap = self._frames(group, history)
             frames = [f.copy() for f in frames]
             for f in frames:
                 f.thumbnail((self.max_px, self.max_px))
-            seconds = seg.duration_s + overlap
+            seconds = total_s + overlap
             fps = len(frames) / seconds if seconds > 0 else 1.0
             if overlap:
                 seg.timings["vision_overlap_s"] = round(overlap, 2)
             max_new = self.max_new_tokens
-            end = seg.end_s if seg.end_s is not None else seg.start_s + seg.duration_s
+            end = _seg_end(seg)
             segment = self.segment_template.format(
                 start=fmt_time(max(0.0, seg.start_s - overlap)),
                 end=fmt_time(end),
@@ -130,29 +237,38 @@ class VisionNode(Node):
             )
             if isinstance(max_new, dict):
                 max_new = max_new.get(seg.mode, max(max_new.values()))
-            prompt = self.prompt_template.format(segment=segment, detection_summary=detection.summary())
+            prompt = self.prompt_template.format(segment=segment, detection_summary=detection_summary)
         except BaseException:
             if self.throttle is not None:
                 self.throttle.release()
             raise
         self.track(self._describe(detection, seg, frames, fps, self.system_prompt, prompt, max_new), detection)
 
-    def _frames(self, seg, previous):
-        """(frames, overlap seconds): the segment's frames, after the previous segment's last
-        `overlap_s` seconds when it ends where this one starts; at most `max_frames`, evenly spaced."""
+    def _frames(self, group, history):
+        """(frames, overlap seconds): the group's frames, after up to `overlap_s` seconds of
+        contiguous preceding frames; at most `max_frames`, evenly spaced."""
         tail, overlap = [], 0.0
-        if self.overlap_s and previous is not None and previous.segment is not seg:
-            prev_seg = previous.segment
-            prev_end = (
-                None
-                if prev_seg is None
-                else (prev_seg.end_s if prev_seg.end_s is not None else prev_seg.start_s + prev_seg.duration_s)
-            )
-            if prev_end is not None and 0 <= seg.start_s - prev_end <= OVERLAP_GAP_S:
-                cut = prev_seg.duration_s - self.overlap_s
-                tail = [f for f, t in zip(prev_seg.frames, prev_seg.times, strict=False) if t >= cut]
-                overlap = min(self.overlap_s, prev_seg.duration_s) if tail else 0.0
-        frames = tail + list(seg.frames)
+        first_seg = group[0].segment
+        if self.overlap_s and history:
+            want_start = max(0.0, first_seg.start_s - self.overlap_s)
+            next_start = first_seg.start_s
+            pieces = []
+            for prev in reversed(history):
+                prev_seg = prev.segment
+                prev_end = _seg_end(prev_seg)
+                if prev_end is None or not (0 <= next_start - prev_end <= OVERLAP_GAP_S):
+                    break
+                cut = want_start - prev_seg.start_s
+                selected = [f for f, t in zip(prev_seg.frames, prev_seg.times, strict=False) if t >= cut]
+                if selected:
+                    pieces.append(selected)
+                    overlap = first_seg.start_s - max(want_start, prev_seg.start_s)
+                next_start = prev_seg.start_s
+                if prev_seg.start_s <= want_start:
+                    break
+            for p in reversed(pieces):
+                tail.extend(p)
+        frames = tail + [f for d in group for f in d.segment.frames]
         if len(frames) > self.max_frames:
             idx = [int((i + 0.5) * len(frames) / self.max_frames) for i in range(self.max_frames)]
             frames = [frames[i] for i in idx]

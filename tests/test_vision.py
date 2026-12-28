@@ -235,3 +235,72 @@ class VisionNodeOverlapTest(unittest.TestCase):
         node = VisionNode(model, "Describe.", skip_if_busy=False, overlap_s=4.0, max_frames=6)
         self.run_windows(node, [window(0, frames=8), window(1, frames=8)])
         self.assertEqual([c[0] for c in model.calls], [6, 6])
+
+    def test_overlap_spans_multiple_short_segments(self):
+        model = FrameCounter()
+        node = VisionNode(model, "Describe.", skip_if_busy=False, overlap_s=2.0)
+        segs = [
+            window(0, detected=False, seconds=1.0, frames=2),
+            window(1, detected=False, seconds=1.0, frames=2),
+            window(2, detected=True, seconds=1.0, frames=2),
+        ]
+        self.run_windows(node, segs)
+        # #2 (2-3s) gets 2s of overlap from #0 and #1 (4 frames) + its own 2 frames = 6 frames
+        self.assertEqual([c[0] for c in model.calls], [6])
+        self.assertIn("This clip is 00:00-00:03", model.calls[0][2])
+
+    def test_window_s_groups_short_segments_with_overlap(self):
+        model = FrameCounter()
+        node = VisionNode(model, "Describe.", skip_if_busy=False, window_s=3.0, overlap_s=2.0)
+        segs = [
+            window(0, detected=False, seconds=1.0, frames=2),
+            window(1, detected=False, seconds=1.0, frames=2),
+            window(2, detected=True, seconds=1.0, frames=2),
+            window(3, detected=False, seconds=1.0, frames=2),
+            window(4, detected=True, seconds=1.0, frames=2),
+            window(5, detected=True, seconds=1.0, frames=2),
+            window(6, detected=False, seconds=1.0, frames=2),
+        ]
+        self.run_windows(node, segs)
+        # Group 1: #2,#3,#4 (2-5s) with 2s overlap (#0,#1 -> 4 frames) => 10 frames, 00:00-00:05
+        # Group 2: #5,#6 (5-7s) flushed on End with 2s overlap (#3,#4 -> 4 frames) => 8 frames, 00:03-00:07
+        self.assertEqual([c[0] for c in model.calls], [10, 8])
+        self.assertIn("This clip is 00:00-00:05", model.calls[0][2])
+        self.assertIn("Detected in a 3.0s clip: person (p=0.90).", model.calls[0][2])
+        self.assertIn("This clip is 00:03-00:07", model.calls[1][2])
+
+    def test_window_s_flushes_on_gap(self):
+        model = FrameCounter()
+        node = VisionNode(model, "Describe.", skip_if_busy=False, window_s=4.0, overlap_s=1.0)
+        segs = [
+            window(0, detected=True, seconds=1.0, start=0.0, frames=2),
+            window(1, detected=True, seconds=1.0, start=10.0, frames=2),
+        ]
+        self.run_windows(node, segs)
+        self.assertEqual([c[0] for c in model.calls], [2, 2])
+        self.assertIn("This clip is 00:00-00:01", model.calls[0][2])
+        self.assertIn("This clip is 00:10-00:11", model.calls[1][2])
+
+    def test_window_s_flushes_before_end_subscribers(self):
+        from visionloop import AgentResult, Graph
+        from visionloop.agent import AgentNode
+        from visionloop.models.base import Model
+
+        class EchoModel(Model):
+            def describe(self, frames, fps, system, prompt, max_new_tokens=200):
+                return "saw person", {"s": 0.0}
+
+            def chat(self, messages, tools=None, **kwargs):
+                return "summary: " + messages[-1]["content"], [], {"s": 0.0}
+
+        model = EchoModel()
+        agent = AgentNode(model, "Summarize.", require_detection=False)
+        vision = VisionNode(model, "Describe.", window_s=4.0)
+        g = Graph([agent, vision])
+        results = []
+        g.subscribe(AgentResult, results.append)
+        g.push(window(0, detected=True, seconds=1.0, frames=2))
+        g.push(window(1, detected=True, seconds=1.0, frames=2))
+        g.close(5)
+        self.assertEqual(len(results), 1)
+        self.assertIn("saw person", results[0].text)

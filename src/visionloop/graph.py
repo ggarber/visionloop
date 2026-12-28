@@ -225,6 +225,10 @@ class Node:
         """Publishes `data` and returns an awaitable: see Graph.publish."""
         return self.graph.publish(data, source=self)
 
+    def flush(self):
+        """Flushes any buffered work before End settles. Called by Graph before End waits for
+        tracked tasks. No-op by default."""
+
     def close(self):
         """Releases what the node holds (processes, connections, temporary files). Called once by
         Graph.close() / Graph.cancel(), on the graph's thread, after the last item was handled.
@@ -424,6 +428,12 @@ class Graph:
                     "[%s]   %s's background task done (%.1f ms)", self.name, name, (time.monotonic() - started) * 1000
                 )
 
+    async def _flush(self):
+        for node in self.nodes:
+            result = node.flush()
+            if inspect.isawaitable(result):
+                await result
+
     async def _settle(self):
         """Before End: waits for the tracked tasks and handles what they published, until none is left."""
         while True:
@@ -513,6 +523,7 @@ class Graph:
                 if isinstance(data, _FromTask):
                     data = data.data
                 elif isinstance(data, End):
+                    await self._flush()
                     await self._settle()  # End waits for the tracked background work
                     if self._cancelled:
                         continue
