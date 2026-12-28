@@ -36,8 +36,8 @@ def _image_part(image, quality=85):
 class GeminiModel(Model):
     """Google Gemini chat and vision model via the generateContent REST API."""
 
-    def __init__(self, model="gemini-2.5-flash", api_key=None, base_url=None, timeout_s=60):
-        self.model = model
+    def __init__(self, model=None, api_key=None, base_url=None, timeout_s=60):
+        self.model = model or os.environ.get("GEMINI_MODEL") or "gemini-2.5-flash"
         self._key, self.base_url = gemini_credentials(api_key, base_url, type(self).__name__)
         self.timeout_s = timeout_s
 
@@ -97,9 +97,11 @@ class GeminiModel(Model):
                     try:
                         parsed = json.loads(raw)
                     except ValueError:
-                        parsed = {"result": raw}
+                        parsed = raw
                 else:
-                    parsed = raw if isinstance(raw, dict) else {"result": raw}
+                    parsed = raw
+                if not isinstance(parsed, dict):
+                    parsed = {"result": parsed}
                 part = {"functionResponse": {"name": name, "response": parsed}}
                 if (
                     contents

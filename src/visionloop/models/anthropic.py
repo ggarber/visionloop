@@ -40,8 +40,8 @@ def _image_part(image, quality=85):
 class AnthropicModel(Model):
     """Anthropic Claude chat and vision model via the Messages API."""
 
-    def __init__(self, model="claude-sonnet-4-20250514", api_key=None, base_url=None, timeout_s=60):
-        self.model = model
+    def __init__(self, model=None, api_key=None, base_url=None, timeout_s=60):
+        self.model = model or os.environ.get("ANTHROPIC_MODEL") or "claude-sonnet-4-20250514"
         self._key, self.base_url = anthropic_credentials(api_key, base_url, type(self).__name__)
         self.timeout_s = timeout_s
 
@@ -151,9 +151,14 @@ class AnthropicModel(Model):
                 for t in tools
             ]
         if thinking is True:
-            body["thinking"] = {"type": "enabled", "budget_tokens": 1024}
+            budget = 1024
+            body["thinking"] = {"type": "enabled", "budget_tokens": budget}
+            if body["max_tokens"] <= budget:
+                body["max_tokens"] = budget + max_new_tokens
         elif isinstance(thinking, int) and thinking > 0:
             body["thinking"] = {"type": "enabled", "budget_tokens": thinking}
+            if body["max_tokens"] <= thinking:
+                body["max_tokens"] = thinking + max_new_tokens
         data, seconds = self.request(body)
         usage = data.get("usage") or {}
         stats = {"prompt": usage.get("input_tokens"), "new": usage.get("output_tokens"), "s": seconds}

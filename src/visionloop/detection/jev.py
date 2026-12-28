@@ -21,13 +21,13 @@ QUESTION = "subject"
 
 
 def jev_credentials(api_key=None, base_url=None, who="JevDetector"):
-    key = api_key or os.environ.get("JEV_API_KEY")
+    url = (base_url or os.environ.get("JEV_BASE_URL") or DEFAULT_BASE_URL).rstrip("/")
+    key = api_key or os.environ.get("JEV_API_KEY") or ("local" if url != DEFAULT_BASE_URL else None)
     if not key:
         raise ValueError(
             "%s needs an API key: pass api_key=... or set JEV_API_KEY (a local server that "
             "needs none still wants a non-empty value)" % who
         )
-    url = (base_url or os.environ.get("JEV_BASE_URL") or DEFAULT_BASE_URL).rstrip("/")
     return key, url
 
 
@@ -50,7 +50,7 @@ class JevDetector(Detector):
         timeout_s=60,
     ):
         self._key, self.base_url = jev_credentials(api_key, base_url, type(self).__name__)
-        self.model = model
+        self.model = model or os.environ.get("JEV_MODEL")
         self.frames = frames
         self.cell_px = cell_px
         self.timeout_s = timeout_s

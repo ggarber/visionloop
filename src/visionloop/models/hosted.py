@@ -138,7 +138,7 @@ class HostedModel(Model):
         with self._lock:
             text = self.processor.apply_chat_template(
                 messages,
-                tools=tools,
+                tools=tools or None,
                 add_generation_prompt=True,
                 tokenize=False,
                 enable_thinking=self.thinking if thinking is None else thinking,

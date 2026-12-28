@@ -22,9 +22,11 @@ def ollama_base_url(base_url=None):
 class OllamaModel(OpenAIModel):
     """An Ollama model (e.g. qwen3-vl:2b, llama3.2-vision) over Ollama's OpenAI-compatible API."""
 
-    def __init__(self, model="qwen3-vl:2b", base_url=None, api_key="ollama", timeout_s=120, detail="low"):
+    _max_tokens_key = "max_tokens"
+
+    def __init__(self, model=None, base_url=None, api_key="ollama", timeout_s=120, detail="low"):
         super().__init__(
-            model=model,
+            model=model or os.environ.get("OLLAMA_MODEL") or "qwen3-vl:2b",
             api_key=api_key,
             base_url=ollama_base_url(base_url),
             timeout_s=timeout_s,
