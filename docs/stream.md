@@ -40,22 +40,18 @@ Helpers in `visionloop.media`: `extract(path, ...)` to decode a file, `pick(clip
 
 ## RingBuffer
 
-`RingBuffer(buffer_s=8.0, idle_s=15.0, trigger=True, delete=True)` keeps the last seconds of media and lets it through **only around detections**. This is what a camera does so it doesn't send everything.
+`RingBuffer(buffer_s=8.0, idle_s=15.0, trigger=True, delete=True)` is a helper used internally by a sender `TransportNode` when a `DetectionNode` is in the graph. It keeps the last seconds of media and lets it through **only around detections** so a camera doesn't send everything.
 
 - **While idle**, it stores every `MediaSegment`, keeping `buffer_s` seconds before the newest one. Older segments drop out, and their files are deleted.
-- **On a `DetectionResult` with `detected=True`** (from a detection node later in the graph), it publishes the stored segments as `ReleasedSegment`s, oldest first, with mode **`BATCH`**. Then it publishes the detected segment and every new one as it arrives, with mode **`REALTIME`**.
+- **On a `DetectionResult` with `detected=True`**, it releases the stored segments, oldest first, with mode **`BATCH`**, followed by the detected segment and every new one as it arrives, with mode **`REALTIME`**.
 - **After `idle_s` seconds without a detection**, it stops and stores again. With `idle_s=None` it never stops once triggered.
-- **`trigger=False`** releases everything as it arrives.
-- **On `End`**, and when the graph closes, it deletes the files it still holds.
+- **Automatic gating in `TransportNode`:** when a sender `TransportNode(..., send=[MediaSegment, End], buffer_s=8.0, idle_s=15.0)` is in a graph with a `DetectionNode`, it enables `RingBuffer` automatically and waits for a `DetectionResult` before sending. If there is no `DetectionNode` in the graph, it sends every `MediaSegment` immediately.
 
 ```python
-ring = RingBuffer()                     # the last 8 s, until 15 s without a detection
-graph = Graph([camera, ring, DetectionNode(["person"]),
-               TransportNode("ws://server:8765", send=[ReleasedSegment, End])])
+graph = Graph([camera, DetectionNode(["person"]),
+               TransportNode("ws://server:8765", send=[MediaSegment, End], buffer_s=8.0, idle_s=15.0)])
 ```
 
-- **Put it before the detection node**, so it stores a segment before the detection for that segment arrives.
-- **Released segments are their own type** (`ReleasedSegment`, wrapping the segment) so a `TransportNode` can send just those. The peer receives a plain `MediaSegment`.
-- **Files:** with `delete=True`, a released segment's file is deleted when the next segment arrives (it has been sent by then).
+- **Files:** with `delete=True`, a released segment's file is deleted when the next segment arrives (it has been sent by then), and remaining buffered files are deleted on `End` or `close()`.
 
 This is the chain of the [default client](client.md).

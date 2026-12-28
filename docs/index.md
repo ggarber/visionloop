@@ -145,7 +145,7 @@ Asking a single vision-language model to watch every frame, remember what happen
 
     ---
 
-    Running a VLM on every chunk of an empty room wastes GPU and API budget. A `DetectionNode` (e.g. YOLO on CPU or a Raspberry Pi) checks every segment cheaply, and a `RingBuffer` holds media locally until something is detected. `VisionNode` only runs when something was found (`only_detected=True`).
+    Running a VLM on every chunk of an empty room wastes GPU and API budget. A `DetectionNode` (e.g. YOLO on CPU or a Raspberry Pi) checks every segment cheaply, and a sender `TransportNode` uses an internal `RingBuffer` to hold media locally until something is detected. `VisionNode` only runs when something was found (`only_detected=True`).
 
 -   :material-speedometer:{ .lg } **Keep up with live video**
 

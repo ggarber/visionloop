@@ -4,7 +4,7 @@
     python examples/getting_started/agent.py                  # makes a 12 s test video first
     python examples/getting_started/agent.py --source video.mp4
 
-A file goes through a MediaSource in 4 s chunks; a DetectionNode decodes each chunk and asks a tiny
+A file goes through a MediaSource in 1 s chunks; a DetectionNode decodes each chunk and asks a tiny
 detector of its own whether the picture moves; the AgentNode keeps one context line per chunk
 and, at the end, asks its model what to do. The model here is a stand-in with a rule; swap in
 HostedModel or OpenAIModel to make it real (see docs/getting-started.md).

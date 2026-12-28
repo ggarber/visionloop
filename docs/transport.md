@@ -72,7 +72,7 @@ register(MyFrame, encode=lambda f: {...}, decode=lambda data, ctx: MyFrame(...))
 send_as(MyWrapper, lambda w: w.segment)              # sent as another registered type
 ```
 
-`ReleasedSegment` (from a [RingBuffer](stream.md#ringbuffer)) is sent that way: the peer receives its `MediaSegment`.
+When a sender `TransportNode(..., send=[MediaSegment, ...], buffer_s=8.0, idle_s=15.0)` is in a graph that contains a `DetectionNode`, it automatically uses an internal [`RingBuffer`](stream.md#ringbuffer) to buffer `MediaSegment`s and wait for a positive `DetectionResult` before sending; if no `DetectionNode` is in the graph, it sends `MediaSegment`s immediately.
 
 The wire name of a type is its class name, so both sides must run the same version of the library: a segment travels as `MediaSegment` (it was `InputVideoSegment` before VisionLoop renamed it), and the end of the stream as `End`.
 

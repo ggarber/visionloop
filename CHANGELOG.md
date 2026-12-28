@@ -6,6 +6,13 @@ All notable changes to visionloop (`pip install visionloop`). The format follows
 
 ## Unreleased
 
+### Changed
+- `MediaSource` and `Client` now default `chunk_s` to `1.0` s (configurable) so detection runs on shorter 1 s `MediaSegment`s with lower latency.
+- `RingBuffer` is now a helper inside sender `TransportNode`s rather than a graph `Node`. A sender `TransportNode` automatically detects if a `DetectionNode` is in the graph: if so, it buffers media in `RingBuffer` and waits for a positive `DetectionResult` before sending; otherwise it sends immediately. `Client` now uses `MediaSource ► DetectionNode ► TransportNode`.
+
+### Added
+- `VisionNode(..., window_s=0.0)` to group consecutive short `MediaSegment`s into larger description windows, with `overlap_s` now able to span multiple preceding segments and pending windows flushed automatically before `End`.
+
 ## 0.5.0 - 2026-12-28
 
 ### Added

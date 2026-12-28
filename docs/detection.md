@@ -40,7 +40,7 @@ DetectionNode(["movement"], MotionDetector(), threshold=0.3)  # your own detecto
 - **`detector`** is `YoloDetector()` by default, or any `Detector`. It is built here and loaded when the graph is built (or on first use).
 - **`threshold`**, when given, replaces the query's: a segment is `detected` when P(any target) ≥ `threshold`.
 - **It decodes the segment** (`await segment.decode(fps, max_count, max_px)`, shared with any node asking for the same options) and runs the detector, then publishes the `DetectionResult` with `segment` set to the decoded `MediaSegment` (with `.frames`) so a `VisionNode` can describe the same frames. Timings: `queued_s`, `decode_s`, `detect_s`. A segment that can't be decoded becomes an `Error`.
-- **The same node runs on either side** of a [transport](transport.md): right after a `MediaSource` or a `RingBuffer` on a camera it decides what to send; right after a `TransportNode` on a server it detects in what arrives.
+- **The same node runs on either side** of a [transport](transport.md): right after a `MediaSource` on a camera it decides what the `TransportNode` sends; right after a `TransportNode` on a server it detects in what arrives.
 - **`name`** names the node, e.g. when a graph has two.
 
 ## YoloDetector

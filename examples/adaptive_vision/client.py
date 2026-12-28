@@ -1,4 +1,4 @@
-"""Sends the camera (or a video file) to the adaptive_vision server in 4 s chunks and prints what
+"""Sends the camera (or a video file) to the adaptive_vision server in 1 s chunks and prints what
 comes back: the timeline, the agent's tool calls (set_vision_focus) and its answers.
 
     python examples/adaptive_vision/client.py                     # the default camera

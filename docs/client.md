@@ -3,17 +3,13 @@
 `visionloop.client` is a ready-made camera client. It records the default camera, keeps the last seconds in a ring buffer, detects objects with YOLO, and sends the video around each detection to a server:
 
 ```
-MediaSource ──► RingBuffer ──► DetectionNode ──► TransportNode ═══► server
-(chunks)         (last 8 s)     (YOLO: "person")        (WebSocket)
-      ▲               │                  │
-      │               └──◄── DetectionResult ──┘
+MediaSource ──► DetectionNode ──► TransportNode (RingBuffer) ═══► server
+(1 s chunks)     (YOLO: "person")   (last 8 s, WebSocket)
 ```
 
-1. **[MediaSource](camera.md#mediasource)** records in chunks of `chunk_s` seconds (configurable). Each chunk is a standalone MP4, pushed into the graph as a `MediaSegment` as soon as it's complete.
-2. **[RingBuffer](stream.md#ringbuffer)** stores the chunks while nothing is detected, keeping the last `buffer_s` seconds (8 by default).
-3. **[DetectionNode](detection.md#detectionnode)** looks for `objects` in each chunk (YOLO by default) and publishes a `DetectionResult`.
-4. When something is detected, the ring buffer **releases** what it stored (mode `batch`), then the detected chunk and every new one as it arrives (mode `realtime`). It stops after `idle_s` seconds (15 by default) without a detection, and starts storing again.
-5. **[TransportNode](transport.md)** sends the released chunks and the end of the stream. The server receives plain `MediaSegment`s, and what it sends back (context lines, tool calls, its answer) is printed.
+1. **[MediaSource](camera.md#mediasource)** records in chunks of `chunk_s` seconds (configurable, 1.0 s by default). Each chunk is a standalone MP4, pushed into the graph as a `MediaSegment` as soon as it's complete.
+2. **[DetectionNode](detection.md#detectionnode)** looks for `objects` in each chunk (YOLO by default) and publishes a `DetectionResult`.
+3. **[TransportNode](transport.md)** detects the `DetectionNode` in the graph and uses an internal **[RingBuffer](stream.md#ringbuffer)** to hold the last `buffer_s` seconds (8 by default) while nothing is detected. When something is detected, it sends what it stored (mode `batch`), then the detected chunk and every new one as it arrives (mode `realtime`), stopping after `idle_s` seconds (15 by default) without a detection. Without a `DetectionNode` in the graph, `TransportNode` sends every chunk immediately. The server receives plain `MediaSegment`s, and what it sends back (context lines, tool calls, its answer) is printed.
 
 While nothing is detected, nothing leaves the machine. With no objects, every chunk is sent.
 
@@ -42,7 +38,7 @@ server   context  <detection start="00:00" end="00:04" mode="batch">person (p=0.
 | option | default | |
 |---|---|---|
 | `--objects` | `person` | comma-separated objects to detect: COCO class names for YOLO (person, car, dog, cat, bicycle, ...). `''` sends everything |
-| `--chunk` | 4 | chunk length, seconds |
+| `--chunk` | 1 | chunk length, seconds |
 | `--buffer` | 8 | seconds stored before a detection |
 | `--idle` | 15 | stop sending after this many seconds without a detection |
 | `--threshold` | 0.5 | detection confidence |
@@ -66,7 +62,7 @@ with Client("ws://server:8765", objects=["dog"], chunk_s=2, buffer_s=6) as clien
     time.sleep(60)
 ```
 
-`Client(url, objects=("person",), detector=None, device=None, source=None, chunk_s=4.0, buffer_s=8.0, idle_s=15.0, threshold=0.5, detect_fps=1.0, nodes=(), send=(), on_receive=None, trace=None, **camera_options)`:
+`Client(url, objects=("person",), detector=None, device=None, source=None, chunk_s=1.0, buffer_s=8.0, idle_s=15.0, threshold=0.5, detect_fps=1.0, nodes=(), send=(), on_receive=None, trace=None, **camera_options)`:
 
 - **`url`**: the server (`ws://host:port`) or a [Transport](transport.md#transports) object.
 - **`detector`**: any `Detector`. The default is `YoloDetector()`; use `LayaDetector()`, `OpenAIDetector()` or [your own](detection.md#your-own-detector) instead.

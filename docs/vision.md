@@ -11,7 +11,7 @@ VisionNode(model, "You describe security camera footage precisely and briefly. "
                   "Describe what the people do, in at most 2 sentences.")
 ```
 
-`VisionNode(model, system_prompt, *, max_new_tokens=200, max_frames=32, max_px=448, only_detected=True, skip_if_busy=True, throttle=None, overlap_s=0.0, prompt_template=..., segment_template=..., mode_hints=None)`
+`VisionNode(model, system_prompt, *, max_new_tokens=200, max_frames=32, max_px=448, only_detected=True, skip_if_busy=True, throttle=None, overlap_s=0.0, window_s=0.0, prompt_template=..., segment_template=..., mode_hints=None)`
 
 - **One prompt.** `system_prompt` is the only prompt you write: what to look at and how to describe it. It follows Pipecat's approach to its LLM step: one system instruction, and the rest comes from the context. Here the context is the clip, so the user message is built for you.
 - **Input:** each `DetectionResult`, with its decoded `MediaSegment` (`detection.segment`, holding the frames the `DetectionNode` decoded). With `only_detected` (the default) it skips detections that found nothing.
@@ -54,18 +54,18 @@ That keeps a live stream from piling up descriptions the model can't keep up wit
 - **Describe every segment:** `VisionNode(model, prompt, skip_if_busy=False)`. Descriptions still run in the background (with a `HostedModel` they take turns on the GPU), and `End` waits for all of them; on a slow model they lag further and further behind live video.
 - **Another rule:** `throttle=` takes any [throttle](utils.md) and replaces `skip_if_busy`: `throttle=MinInterval(10)` describes at most one segment every 10 s, or write your own `Throttle` (e.g. skip only live segments). The warning then names the throttle: `VisionNode skipped segment #5 (00:20-00:24): throttled by MinInterval(10s) (last described: segment #3 (00:12-00:16))`.
 
-## Overlapping segments
+## Grouping and overlapping segments
 
-A stream is cut into segments of a few seconds, and an action can straddle a boundary: someone opens a door at the end of one segment and walks in at the start of the next, and neither half looks like anything. With `overlap_s`, each description also gets the end of the segment before it:
+With short camera chunks (such as the default `1.0` s), detection still runs on every `MediaSegment` right away, while `VisionNode` can group consecutive segments into a larger window (`window_s`) and/or prepend frames from before the window (`overlap_s`):
 
 ```python
-VisionNode(model, prompt, overlap_s=4.0)   # each segment is described with up to 4 s before it
+VisionNode(model, prompt, window_s=4.0, overlap_s=1.0)
 ```
 
-- The previous segment's frames from its last `overlap_s` seconds come first, then the segment's own; `max_frames` caps them together (evenly spaced), and `fps` covers both.
+- **`window_s`**: when `> 0`, once a segment triggers a description, consecutive contiguous segments of the same mode are buffered until their combined span reaches `window_s` seconds (or a gap, mode change, or `End` flushes the buffer). This lets you keep fast 1 s detection while calling the VLM only once every `window_s` seconds.
+- **`overlap_s`**: prepends up to `overlap_s` seconds of frames from contiguous preceding segments (whether detected, described, or skipped) as long as there is no gap larger than `OVERLAP_GAP_S` (0.5 s); `max_frames` caps the combined frames (evenly spaced), and `fps` covers both.
 - `{start}` in the user message moves back by the overlap (`This clip is 00:02-00:08 ...`), and the segment's timings get `vision_overlap_s`.
-- The previous segment counts whether it was detected, described or skipped (its frames are what was missed), as long as it ends where this one starts (within `OVERLAP_GAP_S`, 0.5 s). The first segment, and one after a gap, are described alone.
-- The cost: more frames per description (twice as many with `overlap_s` equal to the segment length), so each takes longer.
+- The cost: more frames per description, so each takes longer.
 
 !!! note "Advanced: the user message's templates"
     The text after the frames is `prompt_template` filled with `{segment}` and `{detection_summary}`; `{segment}` is `segment_template` filled with the segment's `{start}`, `{end}` and `{mode_hint}` (from `mode_hints`, `{mode: text}`). The defaults are `PROMPT_TEMPLATE`, `SEGMENT_TEMPLATE` and `MODE_HINTS` in `visionloop.vision.node`. Change them only to reword that context (e.g. in another language); instructions belong in the system prompt.

@@ -54,7 +54,7 @@ def main():
         detection = DetectionNode(args.objects)  # YoloDetector by default
     else:
         detection = DetectionNode(["movement"], MotionDetector(), threshold=0.3)
-    camera = MediaSource(source=args.source)  # 4 s chunks
+    camera = MediaSource(source=args.source)  # 1 s chunks
     link = TransportNode(args.url, send=[DetectionResult, End])  # detections and the end go to the server
     graph = Graph([camera, detection, link], name="client")
     graph.subscribe(DetectionResult, lambda d: print("client  detected  ", d.segment.index, d.short(), flush=True))

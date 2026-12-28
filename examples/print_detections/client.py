@@ -1,4 +1,4 @@
-"""Streams the camera (or a video file) to the server in 4 s chunks, every chunk: no detection on
+"""Streams the camera (or a video file) to the server in 1 s chunks, every chunk: no detection on
 the client. This is the default Client with no objects to look for.
 
     python examples/print_detections/client.py                       # the default camera
