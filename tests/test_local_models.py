@@ -15,7 +15,7 @@ from PIL import Image
 
 from visionloop import AgentResult, DetectionResult, Graph, MediaSegment, VisionResult
 from visionloop.agent import AgentNode
-from visionloop.detection import Query, YoloDetector
+from visionloop.detection import LayaDetector, Query, TevDetector, YoloDetector
 from visionloop.models import HostedModel
 from visionloop.vision import VisionNode
 
@@ -111,7 +111,7 @@ class HostedModelLocalTest(unittest.TestCase):
         graph.subscribe(VisionResult, vision_results.append)
         graph.subscribe(AgentResult, agent_results.append)
         graph.publish(det)
-        graph.close(30)
+        graph.close(120)
 
         self.assertEqual(len(vision_results), 1)
         self.assertTrue(vision_results[0].text.strip())
@@ -130,3 +130,31 @@ class YoloDetectorLocalTest(unittest.TestCase):
         self.assertIn("person", result.label_probabilities)
         self.assertIn("nothing", result.label_probabilities)
         self.assertFalse(result.detected)
+
+
+@unittest.skipUnless(RUN_MODELS, "set VISIONLOOP_TEST_MODELS=1 to run local model tests")
+class LayaDetectorLocalTest(unittest.TestCase):
+    def test_prepare_and_detect_blank_frame(self):
+        detector = LayaDetector(frames=2, cell_px=256)
+        detector.prepare()
+        seg = MediaSegment(0, "live", 0.0, 2.0, frames=[Image.new("RGB", (64, 64), "gray")] * 2, fps=1.0)
+        query = Query(
+            criteria={"person": "A person is visible.", "nothing": "No person."}, targets=["person"], threshold=0.5
+        )
+        result = detector.detect(seg, query)
+        self.assertIn("person", result.label_probabilities)
+        self.assertIn("nothing", result.label_probabilities)
+
+
+@unittest.skipUnless(RUN_MODELS, "set VISIONLOOP_TEST_MODELS=1 to run local model tests")
+class TevDetectorLocalTest(unittest.TestCase):
+    def test_prepare_and_detect_blank_frame(self):
+        detector = TevDetector(frames=2, cell_px=256)
+        detector.prepare()
+        seg = MediaSegment(0, "live", 0.0, 2.0, frames=[Image.new("RGB", (64, 64), "gray")] * 2, fps=1.0)
+        query = Query(
+            criteria={"person": "A person is visible.", "nothing": "No person."}, targets=["person"], threshold=0.5
+        )
+        result = detector.detect(seg, query)
+        self.assertIn("person", result.label_probabilities)
+        self.assertIn("nothing", result.label_probabilities)

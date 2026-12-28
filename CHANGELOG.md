@@ -6,6 +6,13 @@ All notable changes to visionloop (`pip install visionloop`). The format follows
 
 ## Unreleased
 
+### Added
+- `TransportNode` and `WebSocketTransport` (`server=True`) now accept multiple concurrent peer connections and support `receive=(...)` (e.g. `receive=[MediaSegment]`) so a viewer can connect over WebSocket and receive forwarded `MediaSegment`s as well as graph events (`ToolRequest`, `ToolResponse`, `ContextUpdate`, `AgentResult`) without echoing back to the publisher.
+- Optional shared-key authentication (disabled by default) on `TransportNode` / `WebSocketTransport` via `?token=...` / `?key=...` in the URL or `token=...`.
+- `AgentNode(..., trigger=None, trigger_mode="any")`: choose what triggers the agent loop on `End` (`DetectionResult`, `VisionResult`, specific `VisionNode`(s), or requiring all with `trigger_mode="all"`), independent of which `VisionNode`s populate context; defaults to `VisionResult` when a `VisionNode` is in the graph and `DetectionResult` otherwise.
+- `OllamaModel`, `GeminiModel`, and `AnthropicModel` in `visionloop.models` (alongside `OpenAIModel` and `HostedModel` for Qwen).
+- `JevDetector` (TypeSafe Jev `/v1/systemone` API) and `TevDetector` (local `togethercomputer/Tev1-4B-experimental` or OpenAI-compatible API) in `visionloop.detection` (alongside `LayaDetector`, `YoloDetector`, and `OpenAIDetector`).
+
 ## 0.4.1 - 2026-12-28
 
 ### Changed

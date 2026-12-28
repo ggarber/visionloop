@@ -5,7 +5,9 @@ The `DetectionNode` decides, for every segment, which of a set of labels appear 
 | detector | runs | install | good for |
 |---|---|---|---|
 | [`LayaDetector`](#layadetector) | locally (GPU, Apple Silicon or CPU) | `visionloop` | open-ended labels described in words |
+| [`TevDetector`](#tevdetector) | locally (Tev1-4B-experimental) or via API | `visionloop` | open-ended labels via structured choice |
 | [`YoloDetector`](#yolodetector) | locally, on a CPU or a Raspberry Pi | `visionloop` | the 80 COCO classes (person, car, dog, ...), with boxes |
+| [`JevDetector`](#jevdetector) | the Jev `/v1/systemone` API (or Laya server) | `visionloop` | open-ended labels, no GPU |
 | [`OpenAIDetector`](#openaidetector) | the OpenAI API (or a compatible server) | `visionloop` | open-ended labels, no GPU |
 | [your own](#your-own-detector) | anywhere | | anything else |
 
@@ -68,6 +70,14 @@ DetectionNode(["movement"], MotionDetector(), threshold=0.3)  # your own detecto
 - **What it returns:** a `DetectionResult` like `LayaDetector`'s, with its `segment`: `label_probabilities` (clamped to 0-1 and normalized to sum to 1; a missing label is 0), `targets`, and `detected` when P(any target) ≥ the query's `threshold`. `answers` has the probabilities under `"subject"`, the model and the token stats.
 - **Credentials:** as for [`OpenAIModel`](models.md#credentials): `api_key` and `base_url` win, then `OPENAI_API_KEY` and `OPENAI_BASE_URL`. Or pass an `OpenAIModel` as `model` to share its credentials and settings: `OpenAIDetector(OpenAIModel("gpt-4.1"))`.
 - A server behind `base_url` must support `response_format` with a JSON schema.
+
+## TevDetector
+
+`TevDetector(model="togethercomputer/Tev1-4B-experimental", *, device="", api_key=None, base_url=None, frames=9, cell_px=384, ...)` runs Tev1 locally via `HostedModel` (no API key), or against an OpenAI-compatible server when `api_key` / `base_url` or an `OpenAIModel` is passed. It tiles `frames` into a contact sheet, asks a structured choice question, and maps the returned option letter back to the query's label.
+
+## JevDetector
+
+`JevDetector(api_key=None, base_url=None, model=None, frames=9, cell_px=384, timeout_s=60)` calls TypeSafe's Jev `/v1/systemone` API (or a compatible `laya.serve` server) using `JEV_API_KEY` and `JEV_BASE_URL` (default `https://api.jev.ai`).
 
 ## Your own detector
 

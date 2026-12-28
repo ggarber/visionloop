@@ -11,8 +11,8 @@ from unittest import mock
 from PIL import Image
 
 from visionloop import DetectionResult, Graph, MediaSegment, VisionResult
-from visionloop.detection import OpenAIDetector, Query
-from visionloop.models import Model, OpenAIModel
+from visionloop.detection import JevDetector, OpenAIDetector, Query, TevDetector
+from visionloop.models import AnthropicModel, GeminiModel, Model, OllamaModel, OpenAIModel
 from visionloop.vision import VisionNode
 
 try:
@@ -34,7 +34,14 @@ class FakeOpenAI:
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                fake.requests.append({"path": self.path, "auth": self.headers.get("Authorization"), "body": body})
+                fake.requests.append(
+                    {
+                        "path": self.path,
+                        "auth": self.headers.get("Authorization"),
+                        "headers": {k.lower(): v for k, v in self.headers.items()},
+                        "body": body,
+                    }
+                )
                 status, reply = fake.replies.pop(0)
                 data = json.dumps(reply).encode()
                 self.send_response(status)
@@ -276,6 +283,168 @@ class VisionNodeTest(unittest.TestCase):
         self.assertEqual(
             messages[1]["content"][1]["text"], "[00:04-00:08 LIVE] Detected in a 4.0s clip: dog (p=0.90). Go."
         )
+
+
+@unittest.skipUnless(HAVE_HTTPX, "needs httpx")
+class ProvidersTest(unittest.TestCase):
+    def test_ollama_defaults(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            m = OllamaModel()
+            self.assertEqual(m.base_url, "http://localhost:11434/v1")
+            self.assertEqual(m._key, "ollama")
+        with mock.patch.dict(os.environ, {"OLLAMA_HOST": "http://127.0.0.1:9999"}, clear=True):
+            self.assertEqual(OllamaModel().base_url, "http://127.0.0.1:9999/v1")
+
+    def test_gemini_describe_and_chat_with_tools(self):
+        server = FakeOpenAI(
+            [
+                (
+                    200,
+                    {
+                        "candidates": [{"content": {"parts": [{"text": "A person walks."}]}}],
+                        "usageMetadata": {"promptTokenCount": 12, "candidatesTokenCount": 4},
+                    },
+                ),
+                (
+                    200,
+                    {
+                        "candidates": [
+                            {"content": {"parts": [{"functionCall": {"name": "alert", "args": {"msg": "person"}}}]}}
+                        ],
+                        "usageMetadata": {"promptTokenCount": 20, "candidatesTokenCount": 8},
+                    },
+                ),
+                (
+                    200,
+                    {
+                        "candidates": [{"content": {"parts": [{"text": "Alerted."}]}}],
+                        "usageMetadata": {"promptTokenCount": 30, "candidatesTokenCount": 2},
+                    },
+                ),
+            ]
+        )
+        try:
+            model = GeminiModel("gemini-2.5-flash", api_key="g-key", base_url=server.url)
+            text, stats = model.describe(frames(2), 1.0, "sys", "Describe", max_new_tokens=64)
+            self.assertEqual(text, "A person walks.")
+            self.assertEqual(stats["prompt"], 12)
+            req0 = server.requests[0]
+            self.assertEqual(req0["path"], "/v1/models/gemini-2.5-flash:generateContent")
+            self.assertEqual(req0["headers"]["x-goog-api-key"], "g-key")
+            self.assertIn("inline_data", req0["body"]["contents"][0]["parts"][1])
+
+            content, calls, _ = model.chat(
+                [{"role": "system", "content": "sys"}, {"role": "user", "content": "go"}],
+                tools=[{"type": "function", "function": {"name": "alert", "parameters": {"type": "object"}}}],
+            )
+            self.assertEqual(content, "")
+            self.assertEqual(calls[0]["name"], "alert")
+            self.assertEqual(calls[0]["arguments"], {"msg": "person"})
+
+            content2, calls2, _ = model.chat(
+                [
+                    {"role": "user", "content": "go"},
+                    {"role": "assistant", "content": "", "tool_calls": [calls[0]]},
+                    {"role": "tool", "tool_call_id": calls[0]["id"], "name": "alert", "content": '{"ok": true}'},
+                ]
+            )
+            self.assertEqual((content2, calls2), ("Alerted.", []))
+            self.assertIn("functionResponse", server.requests[2]["body"]["contents"][2]["parts"][0])
+        finally:
+            server.close()
+
+    def test_anthropic_describe_and_chat_with_tools(self):
+        server = FakeOpenAI(
+            [
+                (
+                    200,
+                    {
+                        "content": [{"type": "text", "text": "A dog runs."}],
+                        "usage": {"input_tokens": 15, "output_tokens": 5},
+                    },
+                ),
+                (
+                    200,
+                    {
+                        "content": [{"type": "tool_use", "id": "tu_1", "name": "alert", "input": {"msg": "dog"}}],
+                        "usage": {"input_tokens": 25, "output_tokens": 10},
+                    },
+                ),
+                (
+                    200,
+                    {
+                        "content": [{"type": "text", "text": "Done."}],
+                        "usage": {"input_tokens": 35, "output_tokens": 3},
+                    },
+                ),
+            ]
+        )
+        try:
+            model = AnthropicModel("claude-sonnet-4-20250514", api_key="a-key", base_url=server.url)
+            text, stats = model.describe(frames(2), 1.0, "sys", "Describe", max_new_tokens=64)
+            self.assertEqual(text, "A dog runs.")
+            self.assertEqual(stats["prompt"], 15)
+            req0 = server.requests[0]
+            self.assertEqual(req0["path"], "/v1/messages")
+            self.assertEqual(req0["headers"]["x-api-key"], "a-key")
+            self.assertEqual(req0["body"]["system"], "sys")
+            self.assertEqual(req0["body"]["messages"][0]["content"][1]["type"], "image")
+
+            content, calls, _ = model.chat(
+                [{"role": "system", "content": "sys"}, {"role": "user", "content": "go"}],
+                tools=[{"type": "function", "function": {"name": "alert", "parameters": {"type": "object"}}}],
+            )
+            self.assertEqual((content, calls), ("", [{"id": "tu_1", "name": "alert", "arguments": {"msg": "dog"}}]))
+
+            content2, calls2, _ = model.chat(
+                [
+                    {"role": "user", "content": "go"},
+                    {"role": "assistant", "content": "", "tool_calls": calls},
+                    {"role": "tool", "tool_call_id": "tu_1", "content": '{"ok": true}'},
+                ]
+            )
+            self.assertEqual((content2, calls2), ("Done.", []))
+            self.assertEqual(server.requests[2]["body"]["messages"][2]["content"][0]["type"], "tool_result")
+        finally:
+            server.close()
+
+    def test_jev_detector(self):
+        server = FakeOpenAI(
+            [
+                (
+                    200,
+                    {
+                        "answers": {
+                            "subject": {"probabilities": {"person": 0.92, "nothing": 0.08}},
+                        }
+                    },
+                )
+            ]
+        )
+        try:
+            det = JevDetector(api_key="jev-key", base_url=server.url.removesuffix("/v1"), frames=4)
+            clip = MediaSegment(0, "batch", 0.0, 4.0, frames=frames(4), times=[0, 1, 2, 3], duration_s=4.0, fps=1.0)
+            q = Query(criteria={"person": "person", "nothing": "none"}, targets=["person"], threshold=0.5)
+            res = det.detect(clip, q)
+            self.assertTrue(res.detected)
+            self.assertEqual(res.probability, 0.92)
+            self.assertEqual(server.requests[0]["path"], "/v1/systemone")
+            self.assertEqual(server.requests[0]["auth"], "Bearer jev-key")
+        finally:
+            server.close()
+
+    def test_tev_detector_with_fake_model(self):
+        class FakeTev(Model):
+            def describe(self, frames, fps, system, prompt, max_new_tokens=200):
+                return "A", {"prompt": 10, "new": 1, "s": 0.1}
+
+        det = TevDetector(FakeTev(), frames=4)
+        clip = MediaSegment(0, "batch", 0.0, 4.0, frames=frames(4), times=[0, 1, 2, 3], duration_s=4.0, fps=1.0)
+        q = Query(criteria={"person": "person", "nothing": "none"}, targets=["person"], threshold=0.5)
+        res = det.detect(clip, q)
+        self.assertTrue(res.detected)
+        self.assertEqual(res.label_probabilities, {"person": 1.0, "nothing": 0.0})
+        self.assertEqual(res.answers["subject"]["choice"], "person")
 
 
 if __name__ == "__main__":
