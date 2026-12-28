@@ -39,6 +39,18 @@ A model of your own (a rule, another API, a test double) subclasses `Model`. The
 - **Tool calls:** it parses Qwen's XML `<tool_call>` format (`parse_tool_calls`).
 - **End of turn:** generation stops at `<|im_end|>`. The Qwen3.5 checkpoints only name `<|endoftext|>` as their end token, so without this the model ran on and wrote the next turns itself: made-up tool results and more tool calls, which were then executed. `parse_tool_calls` also keeps only the model's own turn (`own_turn`): anything after an invented `<tool_response>` or another speaker's turn is dropped.
 
+## OllamaModel
+
+`OllamaModel(model="qwen3-vl:2b", base_url=None, api_key="ollama", timeout_s=120, detail="low")` calls a local or remote Ollama server over its OpenAI-compatible API (`OLLAMA_BASE_URL` / `OLLAMA_HOST`, default `http://localhost:11434/v1`). No API key is needed.
+
+## GeminiModel
+
+`GeminiModel(model="gemini-2.5-flash", api_key=None, base_url=None, timeout_s=60)` calls Google Gemini's `generateContent` API (`GEMINI_API_KEY` or `GOOGLE_API_KEY`). Frames go in as inline JPEGs, tools as `functionDeclarations`.
+
+## AnthropicModel
+
+`AnthropicModel(model="claude-sonnet-4-20250514", api_key=None, base_url=None, timeout_s=60)` calls Anthropic's Messages API (`ANTHROPIC_API_KEY`). Frames go in as base64 JPEGs, tools as `input_schema` / `tool_use` / `tool_result`.
+
 ## OpenAIModel
 
 `OpenAIModel(model="gpt-4.1-mini", api_key=None, base_url=None, timeout_s=60, detail="low")` calls the OpenAI chat completions API.
