@@ -22,7 +22,6 @@ from ..data import (
     End,
     Error,
     MediaSegment,
-    ReleasedSegment,
     ToolRequest,
     ToolResponse,
     VisionResult,
@@ -82,22 +81,44 @@ def encode(obj):
     return {"type": name, "data": encoded}
 
 
+def split_binary(message):
+    """Splits a binary frame into `(header_dict, payload_bytes)`."""
+    raw = bytes(message)
+    if len(raw) < 4:
+        raise ValueError("truncated binary message")
+    header_len = int.from_bytes(raw[:4], "big")
+    header = json.loads(raw[4 : 4 + header_len].decode("utf-8"))
+    return header, raw[4 + header_len :]
+
+
+def pack_binary(header, payload):
+    """Packs `(header_dict, payload_bytes)` into a binary frame."""
+    encoded = json.dumps(header, default=str, separators=(",", ":")).encode("utf-8")
+    return len(encoded).to_bytes(4, "big") + encoded + payload
+
+
 def decode(message, ctx):
     """`ctx` is a DecodeContext (where received media files go)."""
     if isinstance(message, (bytes, bytearray, memoryview)):
-        raw = bytes(message)
-        if len(raw) < 4:
-            raise ValueError("truncated binary message")
-        header_len = int.from_bytes(raw[:4], "big")
-        header = json.loads(raw[4 : 4 + header_len].decode("utf-8"))
+        header, payload = split_binary(message)
         name = header.get("type")
         data = dict(header.get("data") or {})
-        data["_media"] = raw[4 + header_len :]
+        data["_media"] = payload
     else:
         name = message.get("type")
         data = dict(message.get("data") or {})
     if name not in _CODECS:
         raise ValueError("unknown message type %r" % name)
+    return _CODECS[name][2](data, ctx)
+
+
+def decode_streamed(header, path, ctx):
+    """Decodes a streamed binary message whose payload was already written to `path`."""
+    name = header.get("type")
+    if name not in _CODECS:
+        raise ValueError("unknown message type %r" % name)
+    data = dict(header.get("data") or {})
+    data["_media_path"] = path
     return _CODECS[name][2](data, ctx)
 
 
@@ -109,11 +130,18 @@ class DecodeContext:
         self._n = 0
         self._lock = threading.Lock()
 
-    def write(self, data, suffix=".mp4"):
+    def next_path(self, suffix=".mp4"):
         with self._lock:
             self._n += 1
             n = self._n
-        path = os.path.join(self.dir, "%05d%s" % (n, suffix))
+        return os.path.join(self.dir, "%05d%s" % (n, suffix))
+
+    def open_file(self, suffix=".mp4"):
+        path = self.next_path(suffix)
+        return path, open(path, "wb")
+
+    def write(self, data, suffix=".mp4"):
+        path = self.next_path(suffix)
         with open(path, "wb") as f:
             f.write(data)
         return path
@@ -162,9 +190,12 @@ def _encode_segment(seg):
 
 
 def _decode_segment(data, ctx):
+    media_path = data.pop("_media_path", None)
     media = data.pop("_media", None)
     seg = MediaSegment(**data)
-    if media is not None:
+    if media_path is not None:
+        seg.path = media_path
+    elif media is not None:
         seg.path = ctx.write(media)
     return seg
 
@@ -201,7 +232,6 @@ def _decode_error(data, ctx):
 
 
 register(MediaSegment, _encode_segment, _decode_segment)
-send_as(ReleasedSegment, lambda r: r.segment)
 register(DetectionResult, _encode_detection, _decode_detection)
 register(VisionResult, _encode_vision, _decode_vision)
 register(

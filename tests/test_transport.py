@@ -339,6 +339,80 @@ class TransportTest(unittest.TestCase):
             good_url.close(5)
             server.close(5)
 
+    @unittest.skipUnless(HAVE_WS, "needs websockets")
+    def test_streaming_media_chunks_forwarded_before_complete(self):
+        import time
+
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        url = "ws://127.0.0.1:%d" % port
+
+        server_node = TransportNode(url, server=True, send=[ContextUpdate], chunk_bytes=128)
+        server = Graph([server_node], name="server")
+        pub_node = TransportNode(url, send=[MediaSegment], chunk_bytes=128)
+        pub = Graph([pub_node], name="publisher")
+        viewer_node = TransportNode(url, receive=[MediaSegment], chunk_bytes=128)
+        viewer = Graph([viewer_node], name="viewer")
+        try:
+            self.assertTrue(pub_node.wait_connected(5))
+            self.assertTrue(viewer_node.wait_connected(5))
+            time.sleep(0.05)
+
+            payload = b"\x00\x00\x00\x18ftypmp42" + os.urandom(600)
+            header = {"type": "MediaSegment", "data": codec.segment_meta(seg(0))}
+            chunk0 = codec.pack_binary(
+                {"type": "_chunk", "id": "s1", "seq": 0, "done": False, "header": header},
+                payload[:128],
+            )
+            chunk1 = codec.pack_binary(
+                {"type": "_chunk", "id": "s1", "seq": 1, "done": True},
+                payload[128:],
+            )
+
+            # Send only chunk 0: viewer must start receiving it before chunk 1 is sent
+            pub_node.transport.send(chunk0)
+            deadline = time.monotonic() + 5
+            while not viewer_node._in_flight and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertTrue(viewer_node._in_flight)
+            self.assertEqual(server_node.received(MediaSegment), [])
+            self.assertEqual(viewer_node.received(MediaSegment), [])
+
+            # Finish the segment with chunk 1
+            pub_node.transport.send(chunk1)
+            got = viewer_node.wait(MediaSegment, timeout=5)
+            self.assertIsNotNone(got)
+            with open(got.path, "rb") as rf:
+                self.assertEqual(rf.read(), payload)
+        finally:
+            pub.close(5)
+            viewer.close(5)
+            server.close(5)
+
+    def test_events_prioritized_between_media_chunks(self):
+        from visionloop.transport.transports import _WebSocketPeer
+
+        sent = []
+
+        class FakeWS:
+            def send(self, item):
+                sent.append(item)
+
+        peer = _WebSocketPeer(FakeWS())
+        peer.enqueue(b"chunk0")
+        peer.enqueue(b"chunk1")
+        peer.enqueue('{"type":"ToolRequest"}')
+
+        # Simulate _send_loop draining order: event must go before media chunks
+        order = []
+        while peer.has_pending():
+            if not peer.event_outbox.empty():
+                order.append(peer.event_outbox.get_nowait())
+            elif not peer.media_outbox.empty():
+                order.append(peer.media_outbox.get_nowait())
+        self.assertEqual(order, ['{"type":"ToolRequest"}', b"chunk0", b"chunk1"])
+
 
 class TraceTest(unittest.TestCase):
     def test_trace_logs_events_and_handlers(self):
