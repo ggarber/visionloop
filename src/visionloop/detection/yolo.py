@@ -49,7 +49,16 @@ class YoloDetector(Detector):
     Building it downloads nothing: `prepare()` downloads (once) and loads the model, and the
     first `detect` does it if nothing did before. A graph prepares it when it is built."""
 
-    def __init__(self, cfg=None, weights=None, names=None, input_size=416, min_confidence=0.25, nms=0.4):
+    def __init__(
+        self,
+        cfg=None,
+        weights=None,
+        names=None,
+        input_size=416,
+        min_confidence=0.25,
+        nms=0.4,
+        detect_bounding_box=True,
+    ):
         try:
             import cv2  # noqa: F401
             import numpy  # noqa: F401
@@ -63,6 +72,7 @@ class YoloDetector(Detector):
         self.input_size = input_size
         self.min_confidence = min_confidence
         self.nms = nms
+        self.detect_bounding_box = bool(detect_bounding_box)
         self._model = None
         self._labels = None
         self._lock = threading.Lock()
@@ -124,7 +134,8 @@ class YoloDetector(Detector):
             for label, conf, box in self.detect_frame(frame):
                 if label in best:
                     best[label] = max(best[label], conf)
-                    boxes.append({"label": label, "confidence": round(conf, 4), "box": box, "time": t})
+                    if self.detect_bounding_box:
+                        boxes.append({"label": label, "confidence": round(conf, 4), "box": box, "time": t})
         p = max(best.values(), default=0.0)
         probs = {k: round(v, 4) for k, v in best.items()}
         probs["nothing"] = round(1 - p, 4)
@@ -133,8 +144,9 @@ class YoloDetector(Detector):
             probability=round(p, 4),
             label_probabilities=probs,
             targets=targets,
-            answers={"boxes": boxes},
+            answers={"boxes": boxes} if self.detect_bounding_box else {},
             duration_s=clip.duration_s,
             frame_times_s=list(times),
             segment=clip,
+            detect_bounding_box=self.detect_bounding_box,
         )

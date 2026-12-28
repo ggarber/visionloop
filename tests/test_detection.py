@@ -147,6 +147,42 @@ class DetectionNodeTest(unittest.TestCase):
         finally:
             os.remove(bad_path)
 
+    def test_bounding_boxes_propagated_and_toggled(self):
+        class BoxDetector(Detector):
+            def detect(self, segment, query):
+                return DetectionResult(
+                    True,
+                    0.9,
+                    {"person": 0.9, "nothing": 0.1},
+                    ["person"],
+                    {
+                        "boxes": [
+                            {"label": "person", "confidence": 0.7, "box": [1, 2, 3, 4], "time": 0.0},
+                            {"label": "person", "confidence": 0.9, "box": [10, 20, 30, 40], "time": 1.0},
+                        ]
+                    },
+                    segment.duration_s,
+                    list(segment.times),
+                )
+
+        g1 = Graph([DetectionNode("person", detector=BoxDetector())])
+        out1 = []
+        g1.subscribe(DetectionResult, out1.append)
+        g1.push(decoded_segment(0))
+        g1.close(5)
+        self.assertTrue(out1[0].detect_bounding_box)
+        self.assertEqual(len(out1[0].boxes), 2)
+        self.assertEqual(out1[0].objects()[0]["box"], [10, 20, 30, 40])
+
+        g2 = Graph([DetectionNode("person", detector=BoxDetector(), detect_bounding_box=False)])
+        out2 = []
+        g2.subscribe(DetectionResult, out2.append)
+        g2.push(decoded_segment(0))
+        g2.close(5)
+        self.assertFalse(out2[0].detect_bounding_box)
+        self.assertEqual(out2[0].boxes, [])
+        self.assertIsNone(out2[0].objects()[0]["box"])
+
 
 class StubModel(Model):
     def __init__(self):

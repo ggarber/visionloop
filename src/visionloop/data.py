@@ -153,6 +153,7 @@ class DetectionResult(Event):
     duration_s: float
     frame_times_s: list = field(default_factory=list)
     segment: MediaSegment = None  # always set once published (see above)
+    detect_bounding_box: bool = True
 
     def to_dict(self):
         return {
@@ -163,7 +164,15 @@ class DetectionResult(Event):
             "answers": self.answers,
             "duration_s": self.duration_s,
             "frame_times_s": self.frame_times_s,
+            "detect_bounding_box": self.detect_bounding_box,
         }
+
+    @property
+    def boxes(self):
+        """Bounding boxes from `answers['boxes']` when `detect_bounding_box` is True, else []."""
+        if not self.detect_bounding_box or not isinstance(self.answers, dict):
+            return []
+        return list(self.answers.get("boxes") or ())
 
     def _top(self):
         return sorted(
@@ -172,9 +181,23 @@ class DetectionResult(Event):
 
     def objects(self, min_p=0.05):
         """Target labels with P >= min_p, most likely first, as {label, confidence, box, tags}.
-        box and tags are None and [] for detectors that don't localize."""
+        `box` is the highest-confidence bounding box for that label when available and
+        `detect_bounding_box` is True, else None; `tags` is []."""
+        best_box = {}
+        for entry in self.boxes:
+            label = entry.get("label")
+            if label is None or "box" not in entry:
+                continue
+            prev = best_box.get(label)
+            if prev is None or entry.get("confidence", 0.0) > prev.get("confidence", 0.0):
+                best_box[label] = entry
         return [
-            {"label": label, "confidence": round(p, 4), "box": None, "tags": []}
+            {
+                "label": label,
+                "confidence": round(p, 4),
+                "box": best_box[label]["box"] if label in best_box else None,
+                "tags": [],
+            }
             for p, label in self._top()
             if p >= min_p
         ]

@@ -45,16 +45,27 @@ class DetectionNode(Node):
     TransportNode on a server. A segment that can't be decoded becomes an Error (DecodeError, a
     ValueError)."""
 
-    def __init__(self, query, detector=None, threshold=None, fps=2.0, max_count=32, max_px=512, name=None):
+    def __init__(
+        self,
+        query,
+        detector=None,
+        threshold=None,
+        fps=2.0,
+        max_count=32,
+        max_px=512,
+        name=None,
+        detect_bounding_box=True,
+    ):
         if isinstance(query, Query):
             if threshold is not None:
                 query = dataclasses.replace(query, threshold=threshold)
         else:
             query = objects_query(query, threshold)
+        self.detect_bounding_box = bool(detect_bounding_box)
         if detector is None:
             from .yolo import YoloDetector
 
-            detector = YoloDetector()
+            detector = YoloDetector(detect_bounding_box=self.detect_bounding_box)
         self.query = query
         self.detector = detector
         self.opts = {"fps": fps, "max_count": max_count, "max_px": max_px}
@@ -81,4 +92,7 @@ class DetectionNode(Node):
         detection = self.detector.detect(seg, self.query)
         seg.timings["detect_s"] = round(time.monotonic() - started, 2)
         detection.segment = seg
+        detection.detect_bounding_box = self.detect_bounding_box
+        if not self.detect_bounding_box and isinstance(detection.answers, dict) and "boxes" in detection.answers:
+            detection.answers["boxes"] = []
         await self.publish(detection)

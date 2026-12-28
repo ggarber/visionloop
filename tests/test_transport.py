@@ -61,8 +61,23 @@ class CodecTest(unittest.TestCase):
     def test_results_round_trip(self):
         d, ctx = roundtrip(detection(seg(3)))
         self.assertEqual((d.segment.index, d.segment.start_s, d.short()), (3, 12.0, "person (p=0.90)"))
+        self.assertTrue(d.detect_bounding_box)
         self.assertIsInstance(d.segment, MediaSegment)  # rebuilt from its metadata, without the media
         self.assertEqual(d.segment.path, "")
+        boxed = DetectionResult(
+            True,
+            0.9,
+            {"person": 0.9},
+            ["person"],
+            {"boxes": [{"label": "person", "confidence": 0.9, "box": [1, 2, 3, 4], "time": 0.0}]},
+            4.0,
+            segment=seg(0),
+            detect_bounding_box=True,
+        )
+        boxed_rt, ctx_b = roundtrip(boxed)
+        ctx_b.cleanup()
+        self.assertTrue(boxed_rt.detect_bounding_box)
+        self.assertEqual(boxed_rt.objects()[0]["box"], [1, 2, 3, 4])
         v, ctx_v = roundtrip(VisionResult("A man waves.", seg(1), detection(seg(1))))
         ctx_v.cleanup()
         self.assertEqual((v.text, v.detection.short(), v.segment.index), ("A man waves.", "person (p=0.90)", 1))
