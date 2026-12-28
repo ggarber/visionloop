@@ -11,7 +11,7 @@ alert = Tool("send_alert", "Notify the owner.", {"type": "object", "properties":
 AgentNode(HostedModel(), "You watch a camera. Call send_alert if a person is there.", toolset=[alert])
 ```
 
-`AgentNode(model, system_prompt, *, events=(VisionResult,), toolset=None, context=None, max_turns=4, max_new_tokens=300, thinking=None, require_detection=True, memory=None, recall_k=5, memory_tools=True, remember_session=False, recall_chars=1500, score_threshold=None, memory_namespace=None, phase=None, kv=None, graph_tools=False, error_text=..., prompt_template=None)`
+`AgentNode(model, system_prompt, *, events=(VisionResult,), toolset=None, context=None, max_turns=4, max_new_tokens=300, thinking=None, require_detection=True, trigger=None, trigger_mode="any", memory=None, recall_k=5, memory_tools=True, remember_session=False, recall_chars=1500, score_threshold=None, memory_namespace=None, phase=None, kv=None, graph_tools=False, error_text=..., prompt_template=None)`
 
 - **One prompt.** `system_prompt` is the only prompt you write: what the agent is for, what to do and when to call which tool. It follows Pipecat's approach to its LLM step: one system instruction, and the conversation comes from the context. The user message is built from the [context](#context): the timeline inside `<timeline>`, after a short description of the tags, then the [memories](memory.md) when memory is on:
 
@@ -28,7 +28,7 @@ AgentNode(HostedModel(), "You watch a camera. Call send_alert if a person is the
     3. If all executed tools in a turn are silent (`Tool(..., silent=True)` or returning `ToolResult(data, run_llm=False)`), the loop stops without an extra LLM turn.
     4. Otherwise this repeats for up to `max_turns`. The final answer is published as a `AgentResult` with its tool calls and stats.
 - A call already made with the same arguments isn't run again. Small models tend to repeat a call every turn.
-- With `require_detection` (the default), it only answers when some segment had a detection: a `DetectionResult` with `detected`, or, without `DetectionResult` in `events`, a `VisionResult` (whose `detection`, if any, was `detected`).
+- With `require_detection` (the default), `trigger` controls what starts the agent loop on `End`: `DetectionResult`, `VisionResult`, a specific `VisionNode` (so multiple `VisionNode`s can all populate context while only selected one(s) trigger the loop), or a tuple of them with `trigger_mode="any"` (default) or `"all"` (require all). By default (`trigger=None`), it triggers on any `VisionResult` when a `VisionNode` is in the graph, and on `DetectionResult` otherwise.
 - `thinking` is passed to the model on every turn (`None`: the model's default).
 - `memory`, `recall_k`, `memory_tools`, `remember_session`: what it keeps across sessions, see [Memory](memory.md).
 

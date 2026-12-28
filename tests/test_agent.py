@@ -649,3 +649,146 @@ class GraphReconfigureToolsTest(unittest.TestCase):
         self.assertIn("error", err1)
         err2 = agent.tools.call("configure_node", {"node": "VisionNode", "settings": {"model": "hack"}}, context=ctx)
         self.assertIn("error", err2)
+
+
+class TriggerTest(unittest.TestCase):
+    def _run(self, agent, items):
+        out = []
+        g = Graph([agent])
+        g.subscribe(AgentResult, out.append)
+        for item in items:
+            g.push(item)
+        g.close(5)
+        return out
+
+    def test_validation(self):
+        with self.assertRaises(ValueError):
+            AgentNode(None, "s", trigger="invalid")
+        with self.assertRaises(ValueError):
+            AgentNode(None, "s", trigger_mode="xor")
+
+    def test_trigger_detection_even_with_vision_only_events(self):
+        s0 = MediaSegment(0, "batch", 0.0, 4.0)
+        self.assertEqual(self._run(AgentNode(FakeModel([]), "s", trigger=DetectionResult), [VisionResult("x", s0)]), [])
+        self.assertEqual(self._run(AgentNode(FakeModel([]), "s", trigger=DetectionResult), [detection(s0, False)]), [])
+        out = self._run(AgentNode(FakeModel([("Hit.", [])]), "s", trigger=DetectionResult), [detection(s0, True)])
+        self.assertEqual([r.text for r in out], ["Hit."])
+
+    def test_trigger_vision_even_with_detection_events(self):
+        s0 = MediaSegment(0, "batch", 0.0, 4.0)
+        d0 = detection(s0, True)
+        self.assertEqual(self._run(AgentNode(FakeModel([]), "s", events=EVENTS, trigger=VisionResult), [d0]), [])
+        out = self._run(
+            AgentNode(FakeModel([("Seen.", [])]), "s", events=EVENTS, trigger=VisionResult),
+            [d0, VisionResult("A person.", s0, d0)],
+        )
+        self.assertEqual([r.text for r in out], ["Seen."])
+
+    def test_trigger_both_detection_and_vision(self):
+        s0 = MediaSegment(0, "batch", 0.0, 4.0)
+        d0 = detection(s0, True)
+        v0 = VisionResult("A person.", s0, d0)
+        self.assertEqual(
+            self._run(
+                AgentNode(
+                    FakeModel([]), "s", events=EVENTS, trigger=(DetectionResult, VisionResult), trigger_mode="all"
+                ),
+                [d0],
+            ),
+            [],
+        )
+        self.assertEqual(
+            self._run(
+                AgentNode(
+                    FakeModel([]), "s", events=EVENTS, trigger=(DetectionResult, VisionResult), trigger_mode="all"
+                ),
+                [v0],
+            ),
+            [],
+        )
+        out = self._run(
+            AgentNode(
+                FakeModel([("Both.", [])]),
+                "s",
+                events=EVENTS,
+                trigger=(DetectionResult, VisionResult),
+                trigger_mode="all",
+            ),
+            [d0, v0],
+        )
+        self.assertEqual([r.text for r in out], ["Both."])
+
+    def test_two_vision_nodes_context_and_selective_trigger(self):
+        from PIL import Image
+
+        from visionloop.models import Model
+        from visionloop.utils import EveryN
+        from visionloop.vision import VisionNode
+
+        class TagVisionModel(Model):
+            def __init__(self, tag):
+                self.tag = tag
+
+            def describe(self, frames, fps, system, prompt, max_new_tokens=200):
+                return self.tag, {"prompt": 1, "new": 1, "s": 0.0}
+
+        class AnswerModel(Model):
+            def __init__(self):
+                self.prompts = []
+
+            def chat(self, messages, **kw):
+                self.prompts.append(messages[-1]["content"])
+                return "Done.", [], {"s": 0.0}
+
+        def make_seg(i):
+            return MediaSegment(
+                i,
+                "realtime",
+                i * 4.0,
+                (i + 1) * 4.0,
+                frames=[Image.new("RGB", (8, 8))],
+                times=[0.0],
+                duration_s=4.0,
+                fps=1.0,
+            )
+
+        # Only v1 triggers, while both v1 and v2 populate context
+        v1 = VisionNode(TagVisionModel("front-cam"), "Describe.", skip_if_busy=False)
+        v2 = VisionNode(TagVisionModel("side-cam"), "Describe.", skip_if_busy=False)
+        v1.enabled = False
+        llm1 = AnswerModel()
+        g1 = Graph([v1, v2, AgentNode(llm1, "Watch.", trigger=v1)])
+        res1 = []
+        g1.subscribe(AgentResult, res1.append)
+        g1.push(detection(make_seg(0)))
+        g1.close(5)
+        self.assertEqual(res1, [])  # v2 ran and populated context, but v1 didn't trigger
+
+        # Now both v1b (only_detected=True) and v2b (only_detected=False) populate context;
+        # only v1b triggers, and AgentNode sees both in context
+        v1b = VisionNode(TagVisionModel("front-cam"), "Describe.", skip_if_busy=False, only_detected=True)
+        v2b = VisionNode(
+            TagVisionModel("side-cam"), "Describe.", skip_if_busy=False, only_detected=False, throttle=EveryN(2)
+        )
+        llm2 = AnswerModel()
+        g2 = Graph([v1b, v2b, AgentNode(llm2, "Watch.", trigger=v1b)])
+        res2 = []
+        g2.subscribe(AgentResult, res2.append)
+        g2.push(detection(make_seg(0), False))  # described only by v2b
+        g2.push(detection(make_seg(1), True))  # described by v1b (v2b throttled by EveryN(2))
+        g2.close(5)
+        self.assertEqual([r.text for r in res2], ["Done."])
+        self.assertIn("front-cam", llm2.prompts[0])
+        self.assertIn("side-cam", llm2.prompts[0])
+
+        # Requiring both v1 and v2 (trigger_mode="all")
+        v1c = VisionNode(TagVisionModel("front-cam"), "Describe.", skip_if_busy=False)
+        v2c = VisionNode(TagVisionModel("side-cam"), "Describe.", skip_if_busy=False)
+        v2c.enabled = False
+        llm3 = AnswerModel()
+        g3 = Graph([v1c, v2c, AgentNode(llm3, "Watch.", trigger=(v1c, v2c), trigger_mode="all")])
+        res3 = []
+        g3.subscribe(AgentResult, res3.append)
+        g3.push(detection(make_seg(0)))
+        g3.close(5)
+        self.assertEqual(res3, [])
