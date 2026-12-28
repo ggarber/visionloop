@@ -2,6 +2,11 @@
 
 See [CLAUDE.md](CLAUDE.md) for the full repository rules and workflow.
 
+## Commits
+
+- Make separate, focused commits for individual changes so the commit history stays readable.
+- Before committing, run lint (`ruff`), formatting (`black --check` / `make lint`), and unit tests (`make test`).
+
 ## Release Checklist
 
 1. Run `make check` (`lint`, `test`, `examples`, `docs`, `build`).
