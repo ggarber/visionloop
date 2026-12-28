@@ -25,19 +25,19 @@ Detector constructors load nothing. A detector with a model loads it in **`prepa
 
 ## DetectionNode
 
-`DetectionNode(query, detector=None, threshold=None, fps=2.0, max_count=32, max_px=512, name=None)` handles every `MediaSegment` and answers one question: which of the query's labels are in it?
+`DetectionNode(detector=None, query=None, *, threshold=None, fps=2.0, max_count=32, max_px=512, name=None, detect_bounding_box=True)` handles every `MediaSegment` and answers one question: which of the query's labels are in it? (`detector` is first for consistency with `VisionNode(model, ...)` and `AgentNode(model, ...)`; as a shorthand, `DetectionNode(["person"])` uses `YoloDetector()`.)
 
 ```python
-DetectionNode(["person", "dog"])                              # YOLO, the default detector
-DetectionNode("person, dog", threshold=0.6)                   # the same, as one string
-DetectionNode("person", LayaDetector())                       # any Detector
-DetectionNode(Query(criteria={"person": "a person carrying a package", "nothing": "anything else"},
-                    targets=["person"]), OpenAIDetector())    # labels described in words
-DetectionNode(["movement"], MotionDetector(), threshold=0.3)  # your own detector
+DetectionNode(YoloDetector(), ["person", "dog"])              # YOLO on CPU
+DetectionNode(["person", "dog"], threshold=0.6)               # shorthand: defaults to YoloDetector()
+DetectionNode(LayaDetector(), "person")                       # any Detector
+DetectionNode(OpenAIDetector(), Query(criteria={"person": "a person carrying a package", "nothing": "anything else"},
+                                      targets=["person"]))    # labels described in words
+DetectionNode(MotionDetector(), ["movement"], threshold=0.3)  # your own detector
 ```
 
-- **`query`** is what to look for: a [`Query`](#query), or object names (a list, or one comma-separated string). Each name becomes a label and a target, with a threshold of 0.5. With YOLO the names are COCO classes; for Laya and OpenAI a `Query` lets you describe each label and add a `"nothing"` one.
 - **`detector`** is `YoloDetector()` by default, or any `Detector`. It is built here and loaded when the graph is built (or on first use).
+- **`query`** is what to look for: a [`Query`](#query), or object names (a list, or one comma-separated string). Each name becomes a label and a target, with a threshold of 0.5. With YOLO the names are COCO classes; for Laya and OpenAI a `Query` lets you describe each label and add a `"nothing"` one.
 - **`threshold`**, when given, replaces the query's: a segment is `detected` when P(any target) ≥ `threshold`.
 - **It decodes the segment** (`await segment.decode(fps, max_count, max_px)`, shared with any node asking for the same options) and runs the detector, then publishes the `DetectionResult` with `segment` set to the decoded `MediaSegment` (with `.frames`) so a `VisionNode` can describe the same frames. Timings: `queued_s`, `decode_s`, `detect_s`. A segment that can't be decoded becomes an `Error`.
 - **The same node runs on either side** of a [transport](transport.md): right after a `MediaSource` on a camera it decides what the `TransportNode` sends; right after a `TransportNode` on a server it detects in what arrives.
@@ -105,4 +105,4 @@ class BrightnessDetector(Detector):
                          segment=clip)
 ```
 
-Plug it in like any other: `DetectionNode(["bright"], BrightnessDetector())`, `DetectionNode(Query(criteria={}, targets=["bright"], threshold=0.5), BrightnessDetector())`, or the [default client](client.md)'s `detector=`.
+Plug it in like any other: `DetectionNode(BrightnessDetector(), ["bright"])`, `DetectionNode(BrightnessDetector(), Query(criteria={}, targets=["bright"], threshold=0.5))`, or the [default client](client.md)'s `detector=`.

@@ -1,10 +1,10 @@
 # Stream
 
-Media that arrives as bytes (an upload, a live stream) goes into a graph through a `StreamSource`. Either way, from a [camera](camera.md) or a stream, the graph sees `MediaSegment`s: pieces of media (video, and audio when the stream has it) that decode themselves into frames. A `RingBuffer` holds them back until something is detected.
+Media that arrives as bytes (an upload, a live stream) goes into a graph through a `StreamSource`. Either way, from a [camera](camera.md) or a stream, the graph sees `MediaSegment` events: pieces of media (video, and audio when the stream has it) that decode themselves into frames. A `RingBuffer` holds them back until something is detected.
 
 ## StreamSource
 
-`StreamSource(graph, buffered_s=None, batch_s=10.0, realtime_s=4.0, min_s=1.0, workdir=None, overlap_s=0.0)` turns an incoming stream into `MediaSegment`s and pushes them into the graph.
+`StreamSource(graph, buffered_s=None, batch_s=10.0, realtime_s=4.0, min_s=1.0, workdir=None, overlap_s=0.0)` turns an incoming stream into `MediaSegment` events and pushes them into the graph.
 
 - **Fragmented MP4** (a live stream or a chunked upload): `feed(bytes)` as the data arrives. Each window is cut **as soon as it is complete**, written as a small standalone fMP4 (init segment and its fragments), and pushed. `feed` is cheap enough to call on an event loop.
 - **Regular mp4**: it can't be cut while it arrives. `end(path)` cuts it by time once complete.

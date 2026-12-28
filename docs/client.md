@@ -9,7 +9,7 @@ MediaSource ──► DetectionNode ──► TransportNode (RingBuffer) ══�
 
 1. **[MediaSource](camera.md#mediasource)** records in chunks of `chunk_s` seconds (configurable, 1.0 s by default). Each chunk is a standalone MP4, pushed into the graph as a `MediaSegment` as soon as it's complete.
 2. **[DetectionNode](detection.md#detectionnode)** looks for `objects` in each chunk (YOLO by default) and publishes a `DetectionResult`.
-3. **[TransportNode](transport.md)** detects the `DetectionNode` in the graph and uses an internal **[RingBuffer](stream.md#ringbuffer)** to hold the last `buffer_s` seconds (8 by default) while nothing is detected. When something is detected, it sends what it stored (mode `batch`), then the detected chunk and every new one as it arrives (mode `realtime`), stopping after `idle_s` seconds (15 by default) without a detection. Without a `DetectionNode` in the graph, `TransportNode` sends every chunk immediately. The server receives plain `MediaSegment`s, and what it sends back (context lines, tool calls, its answer) is printed.
+3. **[TransportNode](transport.md)** detects the `DetectionNode` in the graph and uses an internal **[RingBuffer](stream.md#ringbuffer)** to hold the last `buffer_s` seconds (8 by default) while nothing is detected. When something is detected, it sends what it stored (mode `batch`), then the detected chunk and every new one as it arrives (mode `realtime`), stopping after `idle_s` seconds (15 by default) without a detection. Without a `DetectionNode` in the graph, `TransportNode` sends every chunk immediately. The server receives plain `MediaSegment` events, and what it sends back (context lines, tool calls, its answer) is printed.
 
 While nothing is detected, nothing leaves the machine. With no objects, every chunk is sent.
 
@@ -74,7 +74,7 @@ with Client("ws://server:8765", objects=["dog"], chunk_s=2, buffer_s=6) as clien
 
 ## A server for it
 
-Any graph that starts with a `TransportNode(..., server=True)` and handles `MediaSegment`s. For example, this one describes each chunk and plans:
+Any graph that starts with a `TransportNode(..., server=True)` and handles `MediaSegment` events. For example, this one describes each chunk and plans:
 
 ```python
 link = TransportNode("ws://0.0.0.0:8765", server=True, send=[ContextUpdate, ToolResponse, AgentResult])

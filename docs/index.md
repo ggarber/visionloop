@@ -10,7 +10,7 @@ hide:
 
 # Vision<span class="vg-accent">Loop</span>
 
-<p class="vg-tagline">Agents that watch video. Detect what's in a stream, describe what happens, keep a running context and act with tools, as a small graph of nodes.</p>
+<p class="vg-tagline">Agents that watch video: detect, describe, keep context and act with tools, as a graph of nodes.</p>
 
 [Get started](getting-started.md){ .md-button .md-button--primary }
 [Examples](examples.md){ .md-button }
@@ -190,12 +190,12 @@ Python 3.10+, with `ffmpeg` and `ffprobe` on `PATH`. Start with [Getting started
 | [Transport](transport.md) | `TransportNode`: one agent split across two machines (e.g. camera and server) over WebSocket |
 | [Default client](client.md) | `visionloop-client`: camera ► ring buffer ► YOLO ► server, as a class or from the command line |
 | **Nodes** | |
-| [Detection](detection.md) | `DetectionNode`; `LayaDetector`, `YoloDetector`, `OpenAIDetector`, writing your own |
+| [DetectionNode](detection.md) | `DetectionNode`; `YoloDetector`, `LayaDetector`, `TevDetector`, `JevDetector`, `OpenAIDetector`, writing your own |
 | [VisionNode](vision.md) | `VisionNode(model, ...)` and its prompts |
 | [AgentNode](agent.md) | `AgentNode(model, ...)`: its [context](agent.md#context) (compaction, transcript) and [tools](agent.md#tools) |
 | [Memory](memory.md) | what the AgentNode keeps across sessions: `ChromaMemory`, recall into the prompt, `remember` / `recall` tools, memory with your own tools |
 | [Notifications](notify.md) | part of AgentNode: `Notifier`, throttling, channels, for the alerts its tools send |
-| [Models](models.md) | `Model`, `HostedModel`, `OpenAIModel`, credentials |
+| [Models](models.md) | `Model`, `HostedModel`, `CosmosModel`, `OpenAIModel`, `OllamaModel`, `GeminiModel`, `AnthropicModel`, credentials |
 | [Tracing](tracing.md) | `TRACE=1`: log every item and every node that handles it |
 | [Examples](examples.md) | runnable examples |
 | [API reference](api.md) | generated from the docstrings |

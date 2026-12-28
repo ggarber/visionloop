@@ -35,7 +35,7 @@ Describing takes seconds of model time, more than a live segment lasts. So the V
 1. On a detected segment, it picks the frames and builds the prompt (reading `system_prompt` then, so a change applies from the next segment on), starts `model.describe` on a worker thread (`asyncio.to_thread`) as a task the graph tracks (`node.track(...)`), and returns.
 2. The graph goes on: the next segments are decoded and detected, and the `AgentNode` records their detections, while the description runs.
 3. When it's done, the `VisionResult` is published. It is queued like a `push`, so it may come after later segments' detections; the `AgentNode` puts it on the right segment's line anyway (lines are kept per segment, in media order).
-4. **`End` waits for it.** `graph.end()` and `close()` wait for every description in progress, and handle the `VisionResult`s, before `End` is published. So the `AgentNode`'s answer includes the last description.
+4. **`End` waits for it.** `graph.end()` and `close()` wait for every description in progress, and handle the `VisionResult` events, before `End` is published. So the `AgentNode`'s answer includes the last description.
 
 If the description fails, an `Error` for that segment is published, as for a handler. `graph.cancel()` drops a description in progress.
 

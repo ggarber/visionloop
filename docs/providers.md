@@ -7,6 +7,7 @@ VisionLoop separates **reasoning/vision models** (`AgentNode` and `VisionNode`) 
 | Class | Provider / Runtime | Default Model | Environment Variables |
 |---|---|---|---|
 | `HostedModel` | Local Qwen3.5 (`transformers`) | `Qwen/Qwen3.5-2B` | `HF_HOME` |
+| `CosmosModel` | Local NVIDIA Cosmos (`transformers`) | `nvidia/Cosmos-Reason2-2B` | `HF_HOME`, `HF_TOKEN` |
 | `OpenAIModel` | OpenAI / compatible API | `gpt-4.1-mini` | `OPENAI_API_KEY`, `OPENAI_BASE_URL` (`https://api.openai.com/v1`) |
 | `OllamaModel` | Local / remote Ollama | `qwen3-vl:2b` | `OLLAMA_MODEL`, `OLLAMA_BASE_URL` / `OLLAMA_HOST` (`http://localhost:11434/v1`) |
 | `GeminiModel` | Google Gemini REST API | `gemini-2.5-flash` | `GEMINI_MODEL`, `GEMINI_API_KEY` / `GOOGLE_API_KEY`, `GEMINI_BASE_URL` (`https://generativelanguage.googleapis.com/v1beta`) |
@@ -17,7 +18,7 @@ All models support `VisionNode` (`describe`) and `AgentNode` (`chat` with `Tool`
 ```python
 from visionloop import Graph
 from visionloop.agent import AgentNode, tool
-from visionloop.models import AnthropicModel, GeminiModel, HostedModel, OllamaModel, OpenAIModel
+from visionloop.models import AnthropicModel, CosmosModel, GeminiModel, HostedModel, OllamaModel, OpenAIModel
 
 @tool
 def send_alert(message: str) -> dict:

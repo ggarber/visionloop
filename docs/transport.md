@@ -24,9 +24,9 @@ link = TransportNode("ws://0.0.0.0:8765", server=True, send=[ContextUpdate, Tool
 ```
 
 - **Sending:** data of the types in `send` that is published in the graph is sent to the peer(s).
-- **Requesting (`receive`):** a client can pass `receive=[MediaSegment, ...]` to request types from the server (such as `MediaSegment`s received in the server's graph, even when the server's `send` doesn't list them).
+- **Requesting (`receive`):** a client can pass `receive=[MediaSegment, ...]` to request types from the server (such as `MediaSegment` events received in the server's graph, even when the server's `send` doesn't list them).
 - **Multiple peers:** a `server=True` `TransportNode` accepts multiple concurrent WebSocket connections. When one peer sends a segment or event, it is pushed into the server's graph and forwarded to any other connected peer that wants it (via `send` or `receive`), never echoed back to the sender. Both connections receive events published in the server's graph (such as `ContextUpdate`, `ToolRequest`, `ToolResponse`, `AgentResult`).
-- **Receiving:** data the peer sends is **pushed into the graph**, so local nodes handle it like their own. A server's `AgentNode` gets the client's `DetectionResult`s and adds them to its context. Received items are **never sent back**, so both sides can forward the same types without echoing.
+- **Receiving:** data the peer sends is **pushed into the graph**, so local nodes handle it like their own. A server's `AgentNode` gets the client's `DetectionResult` events and adds them to its context. Received items are **never sent back**, so both sides can forward the same types without echoing.
 - **`End`:** the peer's isn't pushed: each graph publishes its own. It sets `link.ended`, and the receiving side ends its graph when it wants to: `graph.close()` (or `graph.end()`) then publishes its own `End`, so its `AgentNode` answers once. `Begin` is never sent.
 - **`link.wait(AgentResult, timeout)`** returns the first item of that type received from the peer, even after the local graph has closed. `link.received(Type)` lists everything received so far.
 - **`on_receive=callback`** is called with everything received, on the transport's thread, e.g. to print the server's answers on a client.
@@ -72,7 +72,7 @@ register(MyFrame, encode=lambda f: {...}, decode=lambda data, ctx: MyFrame(...))
 send_as(MyWrapper, lambda w: w.segment)              # sent as another registered type
 ```
 
-When a sender `TransportNode(..., send=[MediaSegment, ...], buffer_s=8.0, idle_s=15.0)` is in a graph that contains a `DetectionNode`, it automatically uses an internal [`RingBuffer`](stream.md#ringbuffer) to buffer `MediaSegment`s and wait for a positive `DetectionResult` before sending; if no `DetectionNode` is in the graph, it sends `MediaSegment`s immediately.
+When a sender `TransportNode(..., send=[MediaSegment, ...], buffer_s=8.0, idle_s=15.0)` is in a graph that contains a `DetectionNode`, it automatically uses an internal [`RingBuffer`](stream.md#ringbuffer) to buffer `MediaSegment` events and wait for a positive `DetectionResult` before sending; if no `DetectionNode` is in the graph, it sends `MediaSegment` events immediately.
 
 The wire name of a type is its class name, so both sides must run the same version of the library: a segment travels as `MediaSegment` (it was `InputVideoSegment` before VisionLoop renamed it), and the end of the stream as `End`.
 

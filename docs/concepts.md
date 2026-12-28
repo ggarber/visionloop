@@ -2,7 +2,7 @@
 
 ## Graph and nodes
 
-A `Graph` holds a list of `Node`s. A node **subscribes** to event types and **publishes** events ([`Event`s](data.md#event), which record their `source`). It doesn't know who consumes what it publishes, so nodes can be added, removed or swapped without touching the others. A node never receives the events it published itself.
+A `Graph` holds a list of `Node` instances. A node **subscribes** to event types and **publishes** events ([`Event`](data.md#event) subclasses, which record their `source`). It doesn't know who consumes what it publishes, so nodes can be added, removed or swapped without touching the others. A node never receives the events it published itself.
 
 ```python
 from visionloop import Graph, Node, DetectionResult
@@ -14,8 +14,8 @@ class LogDetections(Node):
     def on_detection(self, d):
         print(d.summary())
 
-graph = Graph([..., LogDetections()])
-graph.subscribe(DetectionResult, print)          # plain functions can subscribe too
+with Graph([..., LogDetections()]):
+    ...
 ```
 
 ## One dispatch thread per graph
@@ -90,7 +90,7 @@ To skip work while earlier work is still running (or to run it at most every N s
 - **`Begin`**: the graph publishes it once, right before the first item it handles (so subscribers added after `Graph(...)` still see it), so nodes can set up per stream. It carries the graph's name and the start time (`graph`, `started_at`).
 - **Items**: whatever is pushed (segments from a source, data from a peer) and published.
 - **`End`**: `graph.end()` publishes it once, after everything queued before it **and after the background work** (`track`): when `End`'s turn comes, the graph waits for every tracked task, handles what they published, then publishes `End`. `end()` waits until it and everything before it has been handled. So the `AgentNode` answers with the last description in its timeline. The `AgentNode` answers, a `RingBuffer` lets go of its files, a node of your own finishes. The graph keeps running: items pushed after `end()` (e.g. a server's answer arriving over a [TransportNode](transport.md)) are still handled.
-- **`close()`**: ends the stream if `end()` wasn't called, waits (for the background work too), then **releases** the graph: the `on_close` callbacks (e.g. a `StreamSource`'s folder), then every node's `close()`, in **reverse node order**. A failing `close()` is logged and the others still run. Afterwards nothing the graph created is left on disk. Calling it again does nothing; items pushed after it are dropped.
+- **`close()` (or `with Graph(...) as graph:`)**: ends the stream if `end()` wasn't called, waits (for the background work too), then **releases** the graph: the `on_close` callbacks (e.g. a `StreamSource`'s folder), then every node's `close()`, in **reverse node order**. A failing `close()` is logged and the others still run. Afterwards nothing the graph created is left on disk. Calling it again does nothing; items pushed after it are dropped. Using `with Graph(...) as graph:` calls `close()` on normal exit and `cancel(wait=True)` if an exception is raised.
 - **`cancel()`**: drops what is still queued (the item being handled finishes; `End` isn't published) and cancels the background tasks (a model call already running in a thread finishes, but its result is dropped), then releases the graph like `close()`. It returns at once unless `cancel(wait=True)`.
 
 Only the graph publishes `Begin` and `End`: pushing or publishing one raises `TypeError`. A node that holds resources (a process, a connection, temporary files) overrides `close()`. It runs on the graph's thread after the last item, and must not publish; results the app reads after `close()` (stats, the context) stay.

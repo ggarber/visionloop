@@ -132,6 +132,13 @@
   background: color-mix(in srgb, var(--md-accent-fg-color) 8%, var(--vg-card-bg));
   border-bottom: 1px solid var(--vg-card-border);
 }
+.md-typeset table:not([class]) th:first-child,
+.md-typeset table:not([class]) td:first-child {
+  min-width: 11.5rem;
+}
+.md-typeset table:not([class]) td:first-child code {
+  white-space: nowrap;
+}
 .md-typeset table:not([class]) tr:hover td {
   background: color-mix(in srgb, var(--md-accent-fg-color) 4%, transparent);
 }

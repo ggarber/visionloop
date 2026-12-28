@@ -6,7 +6,7 @@ Media gets into a graph in one of two ways, and results get out of it through su
 - **[StreamSource](stream.md#streamsource)**: bytes that arrive from somewhere else, such as an upload or a stream;
 - **[TransportNode](transport.md)**: media and results to and from a graph in another process, and the [default client](client.md) built on it.
 
-Both sources push `MediaSegment`s. A sender [TransportNode](transport.md) with a [DetectionNode](detection.md) in the graph holds them in its internal [RingBuffer](stream.md#ringbuffer) until something is detected.
+Both sources push `MediaSegment` events. A sender [TransportNode](transport.md) with a [DetectionNode](detection.md) in the graph holds them in its internal [RingBuffer](stream.md#ringbuffer) until something is detected.
 
 ## MediaSource
 
