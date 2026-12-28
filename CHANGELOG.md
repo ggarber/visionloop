@@ -6,6 +6,8 @@ All notable changes to visionloop (`pip install visionloop`). The format follows
 
 ## Unreleased
 
+## 0.5.0 - 2026-12-28
+
 ### Added
 - `TransportNode` and `WebSocketTransport` (`server=True`) now accept multiple concurrent peer connections and support `receive=(...)` (e.g. `receive=[MediaSegment]`) so a viewer can connect over WebSocket and receive forwarded `MediaSegment`s as well as graph events (`ToolRequest`, `ToolResponse`, `ContextUpdate`, `AgentResult`) without echoing back to the publisher.
 - Optional shared-key authentication (disabled by default) on `TransportNode` / `WebSocketTransport` via `?token=...` / `?key=...` in the URL or `token=...`.
