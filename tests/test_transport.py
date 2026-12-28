@@ -15,10 +15,11 @@ from visionloop import (
     Graph,
     MediaSegment,
     Node,
+    ToolRequest,
     ToolResponse,
     VisionResult,
 )
-from visionloop.agent import AgentNode
+from visionloop.agent import AgentNode, Tool
 from visionloop.agent.node import EVENTS
 from visionloop.transport import TransportNode, codec, memory_pair
 
@@ -193,6 +194,134 @@ class TransportTest(unittest.TestCase):
             self.assertEqual([d.segment.index for d in server_node.received(DetectionResult)], [0, 1])
         finally:
             client.close(5)
+            server.close(5)
+
+    def test_receive_validation(self):
+        with self.assertRaises(TypeError):
+            TransportNode(memory_pair()[0], receive=[Begin])
+        with self.assertRaises(TypeError):
+            TransportNode(memory_pair()[0], receive=[object])
+
+    def test_locally_published_segment_forwarded_to_requesting_peer(self):
+        a, b = memory_pair()
+        server_node = TransportNode(b, server=True, send=[])
+        server = Graph([server_node], name="server")
+        viewer_node = TransportNode(a, receive=[MediaSegment])
+        viewer = Graph([viewer_node], name="viewer")
+        try:
+            with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as f:
+                payload = b"\x00\x00\x00\x18ftypmp42" + os.urandom(256)
+                f.write(payload)
+            try:
+                import time
+
+                time.sleep(0.05)  # let _request arrive at server
+                server.push(MediaSegment(0, "realtime", 0.0, 4.0, path=f.name))
+                got = viewer_node.wait(MediaSegment, timeout=5)
+                self.assertIsNotNone(got)
+                with open(got.path, "rb") as rf:
+                    self.assertEqual(rf.read(), payload)
+            finally:
+                os.remove(f.name)
+        finally:
+            viewer.close(5)
+            server.close(5)
+
+    @unittest.skipUnless(HAVE_WS, "needs websockets")
+    def test_viewer_receives_forwarded_segments_and_events(self):
+        import time
+
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        url = "ws://127.0.0.1:%d" % port
+
+        class ToolModel:
+            def chat(self, messages, *, tools=None, **kw):
+                if messages[-1]["role"] == "tool":
+                    return "Alerted.", [], {"s": 0.0}
+                return "", [{"id": "c1", "name": "ping", "arguments": {"msg": "hi"}}], {"s": 0.0}
+
+        ping = Tool(
+            "ping", "Ping.", {"type": "object", "properties": {"msg": {"type": "string"}}}, lambda a: {"ok": True}
+        )
+        server_node = TransportNode(url, server=True, send=[ContextUpdate, ToolRequest, ToolResponse, AgentResult])
+        llm_node = AgentNode(ToolModel(), "system", toolset=[ping], events=(DetectionResult,), require_detection=False)
+
+        class ServerDetector(Node):
+            def setup(self):
+                self.subscribe(MediaSegment, lambda s: self.publish(detection(s)))
+
+        server = Graph([server_node, ServerDetector(), llm_node], name="server")
+        pub_node = TransportNode(url, send=[MediaSegment, End])
+        pub = Graph([pub_node], name="publisher")
+        viewer_node = TransportNode(url, receive=[MediaSegment])
+        viewer = Graph([viewer_node], name="viewer")
+
+        try:
+            self.assertTrue(pub_node.wait_connected(5))
+            self.assertTrue(viewer_node.wait_connected(5))
+            time.sleep(0.05)  # let viewer's _request reach the server
+
+            with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as f:
+                payload = b"\x00\x00\x00\x18ftypmp42" + os.urandom(512)
+                f.write(payload)
+            try:
+                pub.push(MediaSegment(0, "realtime", 0.0, 4.0, path=f.name))
+                got_seg = viewer_node.wait(MediaSegment, timeout=5)
+                self.assertIsNotNone(got_seg)
+                with open(got_seg.path, "rb") as rf:
+                    self.assertEqual(rf.read(), payload)
+                self.assertEqual(pub_node.received(MediaSegment), [])  # not echoed back to publisher
+
+                pub.end(10)
+                self.assertTrue(server_node.ended.wait(10))
+                server.close(10)
+
+                for node in (pub_node, viewer_node):
+                    res = node.wait(AgentResult, timeout=10)
+                    self.assertIsNotNone(res)
+                    self.assertEqual(res.text, "Alerted.")
+                    self.assertEqual(len(node.received(ToolRequest)), 1)
+                    self.assertEqual(len(node.received(ToolResponse)), 1)
+                    self.assertEqual(len(node.received(ContextUpdate)), 1)
+            finally:
+                os.remove(f.name)
+        finally:
+            pub.close(5)
+            viewer.close(5)
+            server.close(5)
+
+    @unittest.skipUnless(HAVE_WS, "needs websockets")
+    def test_websocket_auth_with_url_token_and_option(self):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        base_url = "ws://127.0.0.1:%d" % port
+        server_node = TransportNode(base_url + "?token=secret", server=True, send=[AgentResult])
+        server = Graph([server_node], name="server")
+        good_url_node = TransportNode(base_url + "?key=secret", send=[DetectionResult])
+        good_url = Graph([good_url_node], name="good_url")
+        good_opt_node = TransportNode(base_url, token="secret", send=[DetectionResult])
+        good_opt = Graph([good_opt_node], name="good_opt")
+        bad_node = TransportNode(base_url + "?token=wrong", send=[DetectionResult])
+        bad = Graph([bad_node], name="bad")
+        no_auth_node = TransportNode(base_url, send=[DetectionResult])
+        no_auth = Graph([no_auth_node], name="no_auth")
+        try:
+            self.assertTrue(good_url_node.wait_connected(5))
+            self.assertTrue(good_opt_node.wait_connected(5))
+            self.assertTrue(bad_node.closed.wait(5))
+            self.assertFalse(bad_node.wait_connected(0.1))
+            self.assertTrue(no_auth_node.closed.wait(5))
+            self.assertFalse(no_auth_node.wait_connected(0.1))
+            good_url.publish(detection(seg(0)))
+            self.assertIsNotNone(server_node.wait(DetectionResult, timeout=5))
+        finally:
+            no_auth.close(5)
+            bad.close(5)
+            good_opt.close(5)
+            good_url.close(5)
             server.close(5)
 
 

@@ -1,5 +1,6 @@
-"""Transports: how two TransportNodes exchange messages. A transport moves JSON-friendly dicts
-both ways between exactly two peers; one side listens (server=True), the other connects.
+"""Transports: how TransportNodes exchange messages. A transport moves JSON-friendly dicts and
+binary frames between peers; one side listens (server=True, accepting one or more peers), the other
+connects.
 
   - WebSocketTransport  ws://host:port
   - MemoryTransport     two ends in one process, for tests (memory_pair())
@@ -8,12 +9,15 @@ Other transports (WebRTC data channels, MQTT, ...) implement the same four metho
 by URL scheme in `open_transport`.
 """
 
+import hmac
+import inspect
 import json
 import logging
 import queue
 import threading
 import time
-from urllib.parse import urlsplit
+from http import HTTPStatus
+from urllib.parse import parse_qs, urlsplit, urlunsplit
 
 log = logging.getLogger(__name__)
 
@@ -39,10 +43,46 @@ def _dumps(message):
     return json.dumps(message, default=str, separators=(",", ":"))
 
 
+def _accepts_peer(fn):
+    try:
+        params = inspect.signature(fn).parameters.values()
+    except (TypeError, ValueError):
+        return False
+    positional = [p for p in params if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)]
+    return len(positional) >= 2 or any(p.kind == p.VAR_POSITIONAL for p in params)
+
+
+class _WebSocketPeer:
+    def __init__(self, ws, outbox=None):
+        self.ws = ws
+        self.outbox = outbox if outbox is not None else queue.Queue()
+        self.stop = threading.Event()
+        self.pending = None
+
+
+def _extract_token(url, token=None):
+    """Extracts an optional shared key from `token`, `?token=...`/`?key=...`, or URL password,
+    and returns `(token, connect_url, safe_url)`."""
+    parts = urlsplit(url)
+    qs = parse_qs(parts.query, keep_blank_values=False)
+    url_token = (qs.get("token") or qs.get("key") or [None])[0] or parts.password
+    resolved = token if token is not None else url_token
+    netloc = parts.hostname or ""
+    if parts.port:
+        netloc = "%s:%d" % (netloc, parts.port)
+    clean_query = "&".join("%s=%s" % (k, v) for k, vals in qs.items() if k not in ("token", "key") for v in vals)
+    connect_url = urlunsplit((parts.scheme, netloc, parts.path, clean_query, parts.fragment))
+    safe_url = urlunsplit((parts.scheme, netloc, parts.path, "", ""))
+    return resolved, connect_url, safe_url
+
+
 class WebSocketTransport(Transport):
-    """One WebSocket between two peers. `server=True` listens on the URL's host and port and talks
-    to the first client that connects; otherwise it connects to the URL, retrying for
-    `connect_timeout_s` while the server starts."""
+    """WebSocket transport. `server=True` listens on the URL's host and port and accepts one or
+    more clients; otherwise it connects to the URL, retrying for `connect_timeout_s` while the
+    server starts.
+
+    Authentication is disabled by default. Pass `token=...` or include `?token=...` / `?key=...`
+    in the URL to require a shared key (`Authorization: Bearer <token>` or query parameter)."""
 
     def __init__(
         self,
@@ -53,29 +93,49 @@ class WebSocketTransport(Transport):
         reconnect=True,
         reconnect_delay_s=0.5,
         max_reconnect_delay_s=10.0,
+        token=None,
     ):
         parts = urlsplit(url)
         if parts.scheme not in ("ws", "wss"):
             raise ValueError("WebSocketTransport needs a ws:// or wss:// URL, got %r" % url)
         self.url, self.server = url, server
+        self.token, self._connect_url, self._safe_url = _extract_token(url, token)
         self.host, self.port = parts.hostname or "0.0.0.0", parts.port or (443 if parts.scheme == "wss" else 80)
         self.connect_timeout_s = connect_timeout_s
         self.max_message_bytes = max_message_bytes
         self.reconnect = reconnect
         self.reconnect_delay_s = reconnect_delay_s
         self.max_reconnect_delay_s = max_reconnect_delay_s
-        self._ws = None
+        self.on_connect = None
+        self.on_disconnect = None
         self._server = None
-        self._send_stop = None
+        self._client_peer = None
+        self._peers = []
+        self._peers_lock = threading.Lock()
         self._pending = None
         self._ever_connected = False
         self._outbox = queue.Queue()
+        self._pre_connect_outbox = queue.Queue()
         self._connected = threading.Event()
         self._closed = threading.Event()
+
+    @property
+    def _ws(self):
+        if self.server:
+            with self._peers_lock:
+                return self._peers[0].ws if self._peers else None
+        return self._client_peer.ws if self._client_peer is not None else None
+
+    def peers(self):
+        if self.server:
+            with self._peers_lock:
+                return list(self._peers)
+        return [self._client_peer] if self._client_peer is not None else []
 
     # -- connection -------------------------------------------------------------
     def start(self, on_message, on_close):
         self._on_message, self._on_close = on_message, on_close
+        self._msg_accepts_peer = _accepts_peer(on_message)
         target = self._serve if self.server else self._connect
         threading.Thread(target=target, name="ws-transport", daemon=True).start()
 
@@ -83,105 +143,195 @@ class WebSocketTransport(Transport):
         from websockets.sync.server import serve
 
         def handler(ws):
-            if self._ws is not None:  # one active peer per transport
-                ws.close(1013, "busy: this TransportNode already has a peer")
-                return
-            self._attach(ws)
+            peer = _WebSocketPeer(ws)
+            with self._peers_lock:
+                if self._closed.is_set():
+                    ws.close(1001, "closing")
+                    return
+                self._ever_connected = True
+                while not self._pre_connect_outbox.empty():
+                    try:
+                        peer.outbox.put_nowait(self._pre_connect_outbox.get_nowait())
+                    except queue.Empty:
+                        break
+                self._peers.append(peer)
+                self._connected.set()
+            log.info("TransportNode connected: %s", self._safe_url)
+            threading.Thread(target=self._send_loop, args=(peer,), name="ws-transport-send", daemon=True).start()
+            if self.on_connect is not None:
+                try:
+                    self.on_connect(peer)
+                except Exception:
+                    log.exception("on_connect failed")
             try:
-                self._receive(ws)
+                self._receive(ws, peer)
             finally:
-                self._detach()
-                if self._closed.is_set() or not self.reconnect:
+                with self._peers_lock:
+                    if peer in self._peers:
+                        self._peers.remove(peer)
+                    if not self._peers:
+                        self._connected.clear()
+                peer.stop.set()
+                peer.outbox.put(None)
+                if self.on_disconnect is not None:
+                    try:
+                        self.on_disconnect(peer)
+                    except Exception:
+                        log.exception("on_disconnect failed")
+                if self._closed.is_set():
                     self._finish()
 
-        with serve(handler, self.host, self.port, max_size=self.max_message_bytes) as server:
+        def process_request(connection, request):
+            if self.token is None:
+                return None
+            auth = request.headers.get("Authorization", "")
+            provided = auth[7:].strip() if auth.lower().startswith("bearer ") else None
+            if provided is None:
+                qs = parse_qs(urlsplit(request.path).query, keep_blank_values=False)
+                provided = (qs.get("token") or qs.get("key") or [None])[0]
+            if not provided or not hmac.compare_digest(provided, self.token):
+                return connection.respond(HTTPStatus.UNAUTHORIZED, "Unauthorized\n")
+            return None
+
+        with serve(
+            handler,
+            self.host,
+            self.port,
+            max_size=self.max_message_bytes,
+            process_request=process_request if self.token is not None else None,
+        ) as server:
             self._server = server
             log.info("TransportNode listening on ws://%s:%d", self.host, self.port)
             server.serve_forever()
 
     def _connect(self):
+        from websockets.exceptions import InvalidStatus
         from websockets.sync.client import connect
 
+        headers = {"Authorization": "Bearer %s" % self.token} if self.token is not None else None
         delay = self.reconnect_delay_s
         deadline = time.monotonic() + self.connect_timeout_s
         while not self._closed.is_set():
             try:
-                with connect(self.url, max_size=self.max_message_bytes, open_timeout=5) as ws:
+                with connect(
+                    self._connect_url,
+                    max_size=self.max_message_bytes,
+                    open_timeout=5,
+                    additional_headers=headers,
+                ) as ws:
                     self._ever_connected = True
                     delay = self.reconnect_delay_s
-                    self._attach(ws)
-                    self._receive(ws)
-                self._detach()
+                    peer = self._attach_client(ws)
+                    self._receive(ws, peer)
+                self._detach_client()
                 if self._closed.is_set() or not self.reconnect:
                     self._finish()
                     return
-                log.warning("TransportNode disconnected from %s; reconnecting in %.1fs", self.url, delay)
+                log.warning("TransportNode disconnected from %s; reconnecting in %.1fs", self._safe_url, delay)
+            except InvalidStatus as e:
+                self._detach_client()
+                if e.response.status_code in (401, 403):
+                    log.warning("Authentication failed for %s (%s)", self._safe_url, e.response.status_code)
+                    self._finish()
+                    return
+                if self._closed.is_set():
+                    return
             except OSError as e:
-                self._detach()
+                self._detach_client()
                 if self._closed.is_set():
                     return
                 if not self._ever_connected and time.monotonic() > deadline:
-                    log.warning("Could not connect to %s: %s", self.url, e)
+                    log.warning("Could not connect to %s: %s", self._safe_url, e)
                     self._finish()
                     return
                 if self._ever_connected and not self.reconnect:
                     self._finish()
                     return
                 if self._ever_connected:
-                    log.warning("TransportNode reconnect to %s failed: %s; retrying in %.1fs", self.url, e, delay)
+                    log.warning("TransportNode reconnect to %s failed: %s; retrying in %.1fs", self._safe_url, e, delay)
             self._closed.wait(delay)
             if self._ever_connected:
                 delay = min(self.max_reconnect_delay_s, delay * 2)
 
-    def _attach(self, ws):
-        self._ws = ws
-        stop = threading.Event()
-        self._send_stop = stop
+    def _attach_client(self, ws):
+        peer = _WebSocketPeer(ws, outbox=self._outbox)
+        self._client_peer = peer
         self._connected.set()
-        log.info("TransportNode connected: %s", self.url)
-        threading.Thread(target=self._send_loop, args=(ws, stop), name="ws-transport-send", daemon=True).start()
+        log.info("TransportNode connected: %s", self._safe_url)
+        threading.Thread(target=self._send_loop, args=(peer,), name="ws-transport-send", daemon=True).start()
+        if self.on_connect is not None:
+            try:
+                self.on_connect(peer)
+            except Exception:
+                log.exception("on_connect failed")
+        return peer
 
-    def _detach(self):
-        self._ws = None
-        if self._send_stop is not None:
-            self._send_stop.set()
-            self._send_stop = None
-        if self.server:
-            self._connected.clear()
+    def _detach_client(self):
+        peer = self._client_peer
+        self._client_peer = None
+        if peer is not None:
+            peer.stop.set()
+            if self.on_disconnect is not None:
+                try:
+                    self.on_disconnect(peer)
+                except Exception:
+                    log.exception("on_disconnect failed")
 
     def wait_connected(self, timeout=None):
         return self._connected.wait(timeout)
 
     # -- messages -----------------------------------------------------------------
-    def _receive(self, ws):
+    def _receive(self, ws, peer=None):
         from websockets.exceptions import ConnectionClosed
 
         try:
             for raw in ws:
                 try:
                     msg = bytes(raw) if isinstance(raw, (bytes, bytearray, memoryview)) else json.loads(raw)
-                    self._on_message(msg)
+                    if self._msg_accepts_peer:
+                        self._on_message(msg, peer)
+                    else:
+                        self._on_message(msg)
                 except Exception:
                     log.exception("TransportNode: could not handle a message")
         except ConnectionClosed:
             pass
 
-    def send(self, message):
+    def send(self, message, peer=None, exclude=None):
         raw = bytes(message) if isinstance(message, (bytes, bytearray, memoryview)) else _dumps(message)
-        self._outbox.put(raw)
+        if not self.server:
+            if exclude is not None and exclude is self._client_peer:
+                return
+            self._outbox.put(raw)
+            return
+        if peer is not None:
+            peer.outbox.put(raw)
+            return
+        with self._peers_lock:
+            targets = [p for p in self._peers if p is not exclude]
+            if not targets and exclude is None and not self._ever_connected:
+                self._pre_connect_outbox.put(raw)
+                return
+        for p in targets:
+            p.outbox.put(raw)
 
-    def _send_loop(self, ws, stop):
+    def _send_loop(self, peer):
         from websockets.exceptions import ConnectionClosed
 
-        if self._pending is not None:
+        ws, stop, outbox = peer.ws, peer.stop, peer.outbox
+        pending = self._pending if not self.server else peer.pending
+        if pending is not None:
             try:
-                ws.send(self._pending)
-                self._pending = None
+                ws.send(pending)
+                if not self.server:
+                    self._pending = None
+                else:
+                    peer.pending = None
             except (ConnectionClosed, OSError):
                 return
         while not stop.is_set():
             try:
-                raw = self._outbox.get(timeout=0.05)
+                raw = outbox.get(timeout=0.05)
             except queue.Empty:
                 continue
             if raw is None:
@@ -189,7 +339,10 @@ class WebSocketTransport(Transport):
             try:
                 ws.send(raw)
             except (ConnectionClosed, OSError):
-                self._pending = raw
+                if not self.server:
+                    self._pending = raw
+                else:
+                    peer.pending = raw
                 return
 
     def _finish(self):
@@ -199,25 +352,45 @@ class WebSocketTransport(Transport):
 
     def close(self, timeout=10.0):
         """Sends what is queued, then closes."""
-        if self._ws is not None:
-            deadline = time.monotonic() + timeout
-            while (
-                (not self._outbox.empty() or self._pending is not None)
-                and self._ws is not None
-                and time.monotonic() < deadline
-            ):
-                time.sleep(0.05)
+        deadline = time.monotonic() + timeout
+        if not self.server:
+            if self._client_peer is not None:
+                while (
+                    (not self._outbox.empty() or self._pending is not None)
+                    and self._client_peer is not None
+                    and time.monotonic() < deadline
+                ):
+                    time.sleep(0.05)
+            self._closed.set()
+            if self._client_peer is not None:
+                self._client_peer.stop.set()
+            self._outbox.put(None)
+            if self._client_peer is not None:
+                try:
+                    self._client_peer.ws.close()
+                except Exception:
+                    pass
+            return
+
+        while time.monotonic() < deadline:
+            with self._peers_lock:
+                peers = list(self._peers)
+            if not peers or all(p.outbox.empty() and p.pending is None for p in peers):
+                break
+            time.sleep(0.05)
         self._closed.set()
-        if self._send_stop is not None:
-            self._send_stop.set()
-        self._outbox.put(None)
-        if self._ws is not None:
+        with self._peers_lock:
+            peers = list(self._peers)
+        for p in peers:
+            p.stop.set()
+            p.outbox.put(None)
             try:
-                self._ws.close()
+                p.ws.close()
             except Exception:
                 pass
         if self._server is not None:
             self._server.shutdown()
+        self._finish()
 
 
 class MemoryTransport(Transport):
@@ -226,21 +399,38 @@ class MemoryTransport(Transport):
     def __init__(self):
         self._inbox = queue.Queue()
         self.peer = None
+        self.on_connect = None
+        self.on_disconnect = None
         self._connected = threading.Event()
 
+    def peers(self):
+        return [self.peer] if self._connected.is_set() and self.peer is not None else []
+
     def start(self, on_message, on_close):
+        accepts_peer = _accepts_peer(on_message)
+
         def run():
             while True:
                 msg = self._inbox.get()
                 if msg is None:
+                    if self.on_disconnect is not None:
+                        self.on_disconnect(self.peer)
                     on_close()
                     return
-                on_message(msg if isinstance(msg, bytes) else json.loads(msg))
+                decoded = msg if isinstance(msg, bytes) else json.loads(msg)
+                if accepts_peer:
+                    on_message(decoded, self.peer)
+                else:
+                    on_message(decoded)
 
         self._connected.set()
+        if self.on_connect is not None:
+            self.on_connect(self.peer)
         threading.Thread(target=run, name="memory-transport", daemon=True).start()
 
-    def send(self, message):
+    def send(self, message, peer=None, exclude=None):
+        if exclude is self.peer:
+            return
         raw = bytes(message) if isinstance(message, (bytes, bytearray, memoryview)) else _dumps(message)
         self.peer._inbox.put(raw)  # serialized, as on a real wire
 

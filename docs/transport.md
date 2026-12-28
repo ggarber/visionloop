@@ -23,7 +23,9 @@ link = TransportNode("ws://server:8765", send=[DetectionResult, End])
 link = TransportNode("ws://0.0.0.0:8765", server=True, send=[ContextUpdate, ToolResponse, AgentResult])
 ```
 
-- **Sending:** data of the types in `send` that is published in the graph is sent to the peer.
+- **Sending:** data of the types in `send` that is published in the graph is sent to the peer(s).
+- **Requesting (`receive`):** a client can pass `receive=[MediaSegment, ...]` to request types from the server (such as `MediaSegment`s received in the server's graph, even when the server's `send` doesn't list them).
+- **Multiple peers:** a `server=True` `TransportNode` accepts multiple concurrent WebSocket connections. When one peer sends a segment or event, it is pushed into the server's graph and forwarded to any other connected peer that wants it (via `send` or `receive`), never echoed back to the sender. Both connections receive events published in the server's graph (such as `ContextUpdate`, `ToolRequest`, `ToolResponse`, `AgentResult`).
 - **Receiving:** data the peer sends is **pushed into the graph**, so local nodes handle it like their own. A server's `AgentNode` gets the client's `DetectionResult`s and adds them to its context. Received items are **never sent back**, so both sides can forward the same types without echoing.
 - **`End`:** the peer's isn't pushed: each graph publishes its own. It sets `link.ended`, and the receiving side ends its graph when it wants to: `graph.close()` (or `graph.end()`) then publishes its own `End`, so its `AgentNode` answers once. `Begin` is never sent.
 - **`link.wait(AgentResult, timeout)`** returns the first item of that type received from the peer, even after the local graph has closed. `link.received(Type)` lists everything received so far.
@@ -78,7 +80,7 @@ The wire name of a type is its class name, so both sides must run the same versi
 
 | URL | transport |
 |---|---|
-| `ws://host:port`, `wss://…` | `WebSocketTransport`: JSON text frames and binary `MediaSegment` frames over one WebSocket; reconnects automatically with exponential backoff (`reconnect=True` by default, `reconnect=False` to disable) |
+| `ws://host:port`, `wss://…` | `WebSocketTransport`: JSON text frames and binary `MediaSegment` frames over WebSocket; `server=True` accepts multiple peers, and clients reconnect automatically with exponential backoff (`reconnect=True` by default, `reconnect=False` to disable). Optional shared-key auth (disabled by default) via `?token=…` / `?key=…` in the URL or `token=…` |
 | — | `memory_pair()`: two ends in one process, for tests |
 
 The node takes a URL or a `Transport` object. Other transports, such as WebRTC data channels or MQTT, implement the same four methods (`start`, `send`, `wait_connected`, `close`) and are picked by URL scheme in `open_transport`.
