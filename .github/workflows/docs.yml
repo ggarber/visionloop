@@ -24,8 +24,8 @@ jobs:
       VERCEL_PROJECT_ID: prj_Na41HhnaHPkC6npk0MW6qf9faQux
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
       - name: build (MkDocs, strict)
         run: uv run --only-group docs mkdocs build --strict
       - name: deploy site/ to Vercel (production)
