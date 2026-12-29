@@ -70,9 +70,9 @@ graph = Graph([
 ## How it fits together
 
 <figure class="vg-flow" markdown="0">
-<svg viewBox="0 0 1000 390" role="img" aria-labelledby="vg-flow-title vg-flow-desc" xmlns="http://www.w3.org/2000/svg">
+<svg viewBox="0 0 1160 325" role="img" aria-labelledby="vg-flow-title vg-flow-desc" xmlns="http://www.w3.org/2000/svg">
   <title id="vg-flow-title">How a VisionLoop agent fits together</title>
-  <desc id="vg-flow-desc">A MediaSource cuts a camera or a file into segments, a DetectionNode checks every segment with a detector, a VisionNode describes only the segments where something was found with a vision model, and an AgentNode puts the observations on its timeline and acts with tools, memory, and an LLM, with dynamic setup back to VisionNode.</desc>
+  <desc id="vg-flow-desc">A MediaSource cuts a camera or a file into segments, a DetectionNode checks every segment with YOLO, Laya, or OpenAI, a VisionNode describes only the segments where something was found, and an AgentNode puts the observations on its timeline and acts with Tools and Memory, with dynamic setup back to VisionNode.</desc>
   <defs>
     <marker id="vg-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path class="vg-arrowhead" d="M0,0 L10,5 L0,10 z"/>
@@ -116,33 +116,28 @@ graph = Graph([
   </g>
   <path class="vg-link vg-link--model" d="M386,252 V210" marker-end="url(#vg-arrow)"/>
   <g class="vg-model">
-    <rect x="301.0" y="252" width="170" height="56" rx="28"/>
-    <text class="vg-title vg-title--sm" x="386" y="276">Detector</text>
-    <text class="vg-sub" x="386" y="295">YOLO · Laya · OpenAI</text>
+    <rect x="296" y="252" width="180" height="44" rx="22"/>
+    <text class="vg-sub" x="386" y="279">YOLO · Laya · OpenAI</text>
   </g>
   <path class="vg-link vg-link--model" d="M642,252 V210" marker-end="url(#vg-arrow)"/>
   <g class="vg-model">
-    <rect x="557.0" y="252" width="170" height="56" rx="28"/>
-    <text class="vg-title vg-title--sm" x="642" y="276">Vision model</text>
-    <text class="vg-sub" x="642" y="295">Qwen3.5 · Cosmos · OpenAI</text>
+    <rect x="542" y="252" width="200" height="44" rx="22"/>
+    <text class="vg-sub" x="642" y="279">Qwen3.5 · Cosmos · OpenAI</text>
   </g>
-  <path class="vg-link vg-link--model" d="M888,248 V210" marker-end="url(#vg-arrow)"/>
+  <path class="vg-link vg-link--model" d="M888,252 V210" marker-end="url(#vg-arrow)"/>
   <g class="vg-model">
-    <rect x="824" y="248" width="128" height="52" rx="26"/>
-    <text class="vg-title vg-title--sm" x="888" y="271">LLM</text>
-    <text class="vg-sub" x="888" y="289">Qwen3.5 · OpenAI</text>
+    <rect x="808" y="252" width="160" height="44" rx="22"/>
+    <text class="vg-sub" x="888" y="279">Qwen3.5 · OpenAI</text>
   </g>
-  <path class="vg-link vg-link--model" d="M773,320 V232 Q773,222 785,222 H812 V210" marker-end="url(#vg-arrow)"/>
+  <path class="vg-link vg-link--model" d="M978,142 C1004,142 1004,130 1026,130" marker-end="url(#vg-arrow)"/>
   <g class="vg-model">
-    <rect x="710" y="320" width="126" height="52" rx="26"/>
-    <text class="vg-title vg-title--sm" x="773" y="343">Tools</text>
-    <text class="vg-sub" x="773" y="361">@tool · Toolset</text>
+    <rect x="1030" y="108" width="110" height="44" rx="22"/>
+    <text class="vg-title vg-title--sm" x="1085" y="135">Tools</text>
   </g>
-  <path class="vg-link vg-link--model" d="M964,320 V210" marker-end="url(#vg-arrow)"/>
+  <path class="vg-link vg-link--model" d="M978,174 C1004,174 1004,186 1026,186" marker-end="url(#vg-arrow)"/>
   <g class="vg-model">
-    <rect x="864" y="320" width="126" height="52" rx="26"/>
-    <text class="vg-title vg-title--sm" x="927" y="343">Memory</text>
-    <text class="vg-sub" x="927" y="361">Chroma · KVStore</text>
+    <rect x="1030" y="164" width="110" height="44" rx="22"/>
+    <text class="vg-title vg-title--sm" x="1085" y="191">Memory</text>
   </g>
 </svg>
 </figure>
