@@ -4,7 +4,7 @@ An `AgentNode` forgets everything when its graph closes: its [context](agent.md#
 
 | | built-in `memory=` | memory with tools |
 |---|---|---|
-| what | a [`Memory`](#the-memory-interface): texts searched by meaning (a vector store, e.g. [Chroma](https://www.trychroma.com)) | your own [`Tool`s](agent.md#tools) over any store: a JSON file, SQL, an HTTP API |
+| what | a [`Memory`](#the-memory-interface): texts searched by meaning (a vector store, e.g. [Chroma](https://www.trychroma.com)) | your own [`Tool`](agent.md#tools) functions over any store: a JSON file, SQL, an HTTP API |
 | reading | **automatic**: the best matches are put in the prompt before the model answers, and the model can search with `recall` | the model decides when to read (`get_fact`), or you put the facts in the prompt yourself |
 | writing | the model calls `remember`; `remember_session=True` stores each session | the model calls your tools |
 | lookup | by meaning ("a person with a dog" finds "a man walked his dog") | exact keys or your own queries |

@@ -52,12 +52,35 @@ def _accepts_peer(fn):
     return len(positional) >= 2 or any(p.kind == p.VAR_POSITIONAL for p in params)
 
 
+def _is_media_or_end(raw):
+    if isinstance(raw, (bytes, bytearray, memoryview)):
+        return True
+    return isinstance(raw, str) and ('"type": "End"' in raw or '"type":"End"' in raw)
+
+
 class _WebSocketPeer:
-    def __init__(self, ws, outbox=None):
+    def __init__(self, ws, event_outbox=None, media_outbox=None, send_cond=None):
         self.ws = ws
-        self.outbox = outbox if outbox is not None else queue.Queue()
+        self.event_outbox = event_outbox if event_outbox is not None else queue.Queue()
+        self.media_outbox = media_outbox if media_outbox is not None else queue.Queue()
+        self.send_cond = send_cond if send_cond is not None else threading.Condition()
         self.stop = threading.Event()
         self.pending = None
+
+    def enqueue(self, raw):
+        with self.send_cond:
+            if _is_media_or_end(raw):
+                self.media_outbox.put(bytes(raw) if isinstance(raw, (bytearray, memoryview)) else raw)
+            else:
+                self.event_outbox.put(raw)
+            self.send_cond.notify()
+
+    def has_pending(self):
+        return not self.event_outbox.empty() or not self.media_outbox.empty() or self.pending is not None
+
+    def wake(self):
+        with self.send_cond:
+            self.send_cond.notify_all()
 
 
 def _extract_token(url, token=None):
@@ -114,7 +137,9 @@ class WebSocketTransport(Transport):
         self._peers_lock = threading.Lock()
         self._pending = None
         self._ever_connected = False
-        self._outbox = queue.Queue()
+        self._event_outbox = queue.Queue()
+        self._media_outbox = queue.Queue()
+        self._send_cond = threading.Condition()
         self._pre_connect_outbox = queue.Queue()
         self._connected = threading.Event()
         self._closed = threading.Event()
@@ -151,7 +176,7 @@ class WebSocketTransport(Transport):
                 self._ever_connected = True
                 while not self._pre_connect_outbox.empty():
                     try:
-                        peer.outbox.put_nowait(self._pre_connect_outbox.get_nowait())
+                        peer.enqueue(self._pre_connect_outbox.get_nowait())
                     except queue.Empty:
                         break
                 self._peers.append(peer)
@@ -172,7 +197,7 @@ class WebSocketTransport(Transport):
                     if not self._peers:
                         self._connected.clear()
                 peer.stop.set()
-                peer.outbox.put(None)
+                peer.wake()
                 if self.on_disconnect is not None:
                     try:
                         self.on_disconnect(peer)
@@ -254,7 +279,9 @@ class WebSocketTransport(Transport):
                 delay = min(self.max_reconnect_delay_s, delay * 2)
 
     def _attach_client(self, ws):
-        peer = _WebSocketPeer(ws, outbox=self._outbox)
+        peer = _WebSocketPeer(
+            ws, event_outbox=self._event_outbox, media_outbox=self._media_outbox, send_cond=self._send_cond
+        )
         self._client_peer = peer
         self._connected.set()
         log.info("TransportNode connected: %s", self._safe_url)
@@ -271,6 +298,7 @@ class WebSocketTransport(Transport):
         self._client_peer = None
         if peer is not None:
             peer.stop.set()
+            peer.wake()
             if self.on_disconnect is not None:
                 try:
                     self.on_disconnect(peer)
@@ -302,10 +330,15 @@ class WebSocketTransport(Transport):
         if not self.server:
             if exclude is not None and exclude is self._client_peer:
                 return
-            self._outbox.put(raw)
+            with self._send_cond:
+                if _is_media_or_end(raw):
+                    self._media_outbox.put(bytes(raw) if isinstance(raw, (bytearray, memoryview)) else raw)
+                else:
+                    self._event_outbox.put(raw)
+                self._send_cond.notify()
             return
         if peer is not None:
-            peer.outbox.put(raw)
+            peer.enqueue(raw)
             return
         with self._peers_lock:
             targets = [p for p in self._peers if p is not exclude]
@@ -313,12 +346,12 @@ class WebSocketTransport(Transport):
                 self._pre_connect_outbox.put(raw)
                 return
         for p in targets:
-            p.outbox.put(raw)
+            p.enqueue(raw)
 
     def _send_loop(self, peer):
         from websockets.exceptions import ConnectionClosed
 
-        ws, stop, outbox = peer.ws, peer.stop, peer.outbox
+        ws, stop = peer.ws, peer.stop
         pending = self._pending if not self.server else peer.pending
         if pending is not None:
             try:
@@ -330,12 +363,24 @@ class WebSocketTransport(Transport):
             except (ConnectionClosed, OSError):
                 return
         while not stop.is_set():
-            try:
-                raw = outbox.get(timeout=0.05)
-            except queue.Empty:
-                continue
+            raw = None
+            with peer.send_cond:
+                while not stop.is_set():
+                    try:
+                        raw = peer.event_outbox.get_nowait()
+                        break
+                    except queue.Empty:
+                        pass
+                    try:
+                        raw = peer.media_outbox.get_nowait()
+                        break
+                    except queue.Empty:
+                        pass
+                    peer.send_cond.wait(timeout=0.05)
             if raw is None:
-                return
+                if stop.is_set():
+                    return
+                continue
             try:
                 ws.send(raw)
             except (ConnectionClosed, OSError):
@@ -356,7 +401,7 @@ class WebSocketTransport(Transport):
         if not self.server:
             if self._client_peer is not None:
                 while (
-                    (not self._outbox.empty() or self._pending is not None)
+                    (not self._event_outbox.empty() or not self._media_outbox.empty() or self._pending is not None)
                     and self._client_peer is not None
                     and time.monotonic() < deadline
                 ):
@@ -364,7 +409,8 @@ class WebSocketTransport(Transport):
             self._closed.set()
             if self._client_peer is not None:
                 self._client_peer.stop.set()
-            self._outbox.put(None)
+            with self._send_cond:
+                self._send_cond.notify_all()
             if self._client_peer is not None:
                 try:
                     self._client_peer.ws.close()
@@ -375,7 +421,7 @@ class WebSocketTransport(Transport):
         while time.monotonic() < deadline:
             with self._peers_lock:
                 peers = list(self._peers)
-            if not peers or all(p.outbox.empty() and p.pending is None for p in peers):
+            if not peers or all(not p.has_pending() for p in peers):
                 break
             time.sleep(0.05)
         self._closed.set()
@@ -383,7 +429,7 @@ class WebSocketTransport(Transport):
             peers = list(self._peers)
         for p in peers:
             p.stop.set()
-            p.outbox.put(None)
+            p.wake()
             try:
                 p.ws.close()
             except Exception:

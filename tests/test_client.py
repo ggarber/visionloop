@@ -8,11 +8,11 @@ import tempfile
 import threading
 import unittest
 
-from visionloop import BATCH, REALTIME, AgentResult, DetectionResult, Graph, MediaSegment, ReleasedSegment
+from visionloop import BATCH, REALTIME, AgentResult, DetectionResult, End, Graph, MediaSegment
 from visionloop.client import Client
 from visionloop.detection import DetectionNode, Detector
 from visionloop.media import MediaSource, RingBuffer, camera_input
-from visionloop.transport import TransportNode, codec, memory_pair
+from visionloop.transport import TransportNode, memory_pair
 
 HAVE_FFMPEG = shutil.which("ffmpeg") is not None and shutil.which("ffprobe") is not None
 
@@ -74,6 +74,16 @@ class MediaSourceTest(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.dir, ignore_errors=True)
 
+    def test_default_chunk_s_is_one_second(self):
+        camera = MediaSource(source=self.video, realtime=False, workdir=self.dir)
+        self.assertEqual(camera.chunk_s, 1.0)
+        graph = Graph([camera])
+        segments = collect(graph, MediaSegment)
+        camera.start()
+        self.assertTrue(camera.wait(30))
+        graph.close()
+        self.assertEqual(len(segments), 9)
+
     def test_file_in_chunks(self):
         camera = MediaSource(source=self.video, chunk_s=2, realtime=False, workdir=self.dir)
         graph = Graph([camera])
@@ -125,33 +135,24 @@ def seg(i, path=""):
 
 class RingBufferTest(unittest.TestCase):
     def run_ring(self, hits, n=10, **options):
-        """Segments 0..n-1 through a ring; a fake detection after it (detected in `hits`)."""
-        from visionloop import Node
-
-        class FakeDetection(Node):
-            def setup(self):
-                self.subscribe(
-                    MediaSegment,
-                    lambda s: self.publish(
-                        DetectionResult(
-                            s.index in hits,
-                            0.9 if s.index in hits else 0.1,
-                            {"x": 0.9 if s.index in hits else 0.1},
-                            ["x"],
-                            {},
-                            4.0,
-                            segment=s,
-                        )
-                    ),
-                )
-
+        """Segments 0..n-1 through a RingBuffer helper and matching DetectionResults."""
         ring = RingBuffer(**options)
-        graph = Graph([ring, FakeDetection()])
-        released = collect(graph, ReleasedSegment)
+        released = []
         for i in range(n):
-            graph.push(seg(i))
-        graph.close()
-        return ring, [(r.segment.index, r.segment.mode) for r in released]
+            s = seg(i)
+            released.extend(ring.on_segment(s))
+            d = DetectionResult(
+                s.index in hits,
+                0.9 if s.index in hits else 0.1,
+                {"x": 0.9 if s.index in hits else 0.1},
+                ["x"],
+                {},
+                4.0,
+                segment=s,
+            )
+            released.extend(ring.on_detection(d))
+        ring.clear()
+        return ring, [(s.index, s.mode) for s in released]
 
     def test_releases_the_buffer_then_live_until_idle(self):
         _, out = self.run_ring({3, 4}, buffer_s=8, idle_s=8)
@@ -169,13 +170,12 @@ class RingBufferTest(unittest.TestCase):
             for p in paths:
                 open(p, "wb").close()
             ring = RingBuffer(buffer_s=8)
-            graph = Graph([ring])
-            released = collect(graph, ReleasedSegment)
+            released = []
             for i, p in enumerate(paths):
-                graph.push(seg(i, p))
-            graph.close()  # End, then the ring removes what it holds
+                released.extend(ring.on_segment(seg(i, p)))
+            ring.clear()
             self.assertEqual(released, [])
-            self.assertEqual(os.listdir(d), [])  # dropped ones as they fell out, the rest at the end
+            self.assertEqual(os.listdir(d), [])  # dropped ones as they fell out, the rest on clear
         finally:
             shutil.rmtree(d, ignore_errors=True)
 
@@ -183,14 +183,51 @@ class RingBufferTest(unittest.TestCase):
         _, out = self.run_ring(set(), n=3, trigger=False)
         self.assertEqual(out, [(0, REALTIME), (1, REALTIME), (2, REALTIME)])
 
-    def test_released_segment_travels_as_a_segment(self):
-        message = codec.encode(ReleasedSegment(MediaSegment(4, BATCH, 16.0, 20.0)))
-        self.assertEqual(message["type"], "MediaSegment")
-        ctx = codec.DecodeContext()
-        got = codec.decode(message, ctx)
-        ctx.cleanup()
-        self.assertIsInstance(got, MediaSegment)
-        self.assertEqual((got.index, got.mode), (4, BATCH))
+
+@unittest.skipUnless(HAVE_FFMPEG, "needs ffmpeg")
+class TransportRingBufferTest(unittest.TestCase):
+    def test_sender_waits_for_detection_node_and_sends_immediately_without_one(self):
+        d = tempfile.mkdtemp()
+        try:
+            video = os.path.join(d, "in.mp4")
+            make_video(video, 8)
+            # Without DetectionNode: sends every segment immediately
+            c_end, s_end = memory_pair()
+            server_link = TransportNode(s_end, server=True)
+            server = Graph([server_link])
+            got_immediate = collect(server, MediaSegment)
+            client_link = TransportNode(c_end, send=[MediaSegment, End])
+            self.assertIsNone(client_link._ring)
+            client = Graph([MediaSource(source=video, chunk_s=2, realtime=False, workdir=d), client_link])
+            # _ring is created in setup() only if DetectionNode is in the graph
+            self.assertIsNone(client_link._ring)
+            client.nodes[0].start()
+            client.nodes[0].wait(30)
+            client.close()
+            server_link.ended.wait(10)
+            server.close()
+            self.assertEqual(len(got_immediate), 4)
+
+            # With DetectionNode: TransportNode enables RingBuffer and waits for detection
+            c_end2, s_end2 = memory_pair()
+            server_link2 = TransportNode(s_end2, server=True)
+            server2 = Graph([server_link2])
+            got_gated = collect(server2, MediaSegment)
+            det = DetectionNode(IndexDetector({2}), "person")
+            client_link2 = TransportNode(c_end2, send=[MediaSegment, End], buffer_s=4, idle_s=4)
+            client2 = Graph([MediaSource(source=video, chunk_s=2, realtime=False, workdir=d), det, client_link2])
+            self.assertIsNotNone(client_link2._ring)
+            client2.nodes[0].start()
+            client2.nodes[0].wait(30)
+            client2.close()
+            server_link2.ended.wait(10)
+            server2.close()
+            # #0, #1 buffered (4s); #2 detected -> sends #0, #1 (batch), #2, #3 (realtime)
+            self.assertEqual(
+                [(s.index, s.mode) for s in got_gated], [(0, BATCH), (1, BATCH), (2, REALTIME), (3, REALTIME)]
+            )
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
 
 
 @unittest.skipUnless(HAVE_FFMPEG, "needs ffmpeg")
@@ -200,7 +237,7 @@ class ObjectNamesDetectionTest(unittest.TestCase):
         try:
             video = os.path.join(d, "in.mp4")
             make_video(video, 4)
-            node = DetectionNode("person, dog", IndexDetector({0}))
+            node = DetectionNode(IndexDetector({0}), "person, dog")
             self.assertEqual(node.objects, ["person", "dog"])
             graph = Graph([node])
             out = collect(graph, DetectionResult)
@@ -246,7 +283,7 @@ class ClientTest(unittest.TestCase):
             done.start()
             response = client.run(response_timeout=30)
             done.join()
-            self.assertEqual([(s.index, s.mode) for s in got], [(1, BATCH), (2, BATCH), (3, REALTIME), (4, REALTIME)])
+            self.assertEqual([(s.index, s.mode) for s in got], [(1, BATCH), (2, BATCH), (3, REALTIME)])
             self.assertTrue(all(n > 0 for n in sizes))  # the media came along
             self.assertEqual(response.text, "ok")
             self.assertTrue(any(isinstance(i, AgentResult) for i in received))

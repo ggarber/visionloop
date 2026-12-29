@@ -18,7 +18,7 @@ TRACE=1 python examples/distributed/server.py
 ```
 
 - **Reading the lines:**
-  - `push` lines are items handed to the graph from outside its thread: a `MediaSource`, a `StreamSource`, a `TransportNode`, or your code. `push End (from the graph)` is `graph.end()` or `close()`.
+  - `push` lines are items handed to the graph from outside its thread: a `MediaSource`, a `TransportNode`, or your code. `push End (from the graph)` is `graph.end()` or `close()`.
   - `publish Begin (by the graph)` and `publish End (by the graph)` start and end the stream.
   - `publish … (by queue)` is when the graph takes a pushed item off its queue.
   - `publish … (by <node>)` is a node publishing while it handles something.

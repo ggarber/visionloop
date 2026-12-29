@@ -57,7 +57,7 @@ def main():
     graph = Graph(
         [
             link,  # the client's chunks come in here, as MediaSegments
-            DetectionNode(["bright"], BrightnessDetector(), fps=1.0),  # decodes each chunk, then detects
+            DetectionNode(BrightnessDetector(), ["bright"], fps=1.0),  # decodes each chunk, then detects
             Timeline(),
         ],
         name="server",

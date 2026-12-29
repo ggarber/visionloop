@@ -9,10 +9,8 @@ Everything that travels through a graph is an **event**: a dataclass that inheri
 | published by | `source` |
 |---|---|
 | a node (`self.publish(event)`) | that node |
-| `graph.push(event, source=x)` | `x`: e.g. the `MediaSource` or `StreamSource` that cut the segment |
-| a `TransportNode`, for what the peer sent | that `TransportNode` |
 | the graph itself (`Begin`, `End`, `Error`) | the `Graph` |
-| the app, with `graph.push(event)` or `graph.publish(event)` from outside | `None` |
+| outside the graph (`graph.push(event, source=x)` or `graph.publish(event)`) | `x`, or `None` if omitted |
 
 - It's set once, by the first publish or push, and kept if it was set already.
 - It's keyword-only, and left out of `repr` and equality.
@@ -36,8 +34,7 @@ class PersonCount(Event):
 | type | published by | what |
 |---|---|---|
 | `Begin` | the graph, once, first | the stream starts: `graph` (its name), `started_at` (wall-clock time) |
-| `MediaSegment` | `media.MediaSource`, `media.StreamSource`, a `TransportNode` (or you) | a piece of media: `index`, `mode` (`BATCH` for recorded media, `REALTIME` for live), `start_s`, `end_s`, `trim_s` (leading overlap seconds to skip on decode), the file, per-node `timings`. `await segment.decode()` populates `frames`, `times`, `duration_s` and `fps` |
-| `ReleasedSegment` | `media.RingBuffer` | a segment let through around a detection (`segment`, mode `BATCH` for stored ones, `REALTIME` for live). A TransportNode sends it as a plain `MediaSegment` |
+| `MediaSegment` | `media.MediaSource`, a `TransportNode` (or you) | a piece of media: `index`, `mode` (`BATCH` for recorded media, `REALTIME` for live), `start_s`, `end_s`, `trim_s` (leading overlap seconds to skip on decode), the file, per-node `timings`. `await segment.decode()` populates `frames`, `times`, `duration_s` and `fps` |
 | `DetectionResult` | `detection.DetectionNode` | `label_probabilities`, `detected`, `probability`; `segment`, the decoded `MediaSegment` it was detected in (always set, with `.frames`); helpers `objects()`, `short()`, `summary()` |
 | `VisionResult` | `vision.VisionNode` | the model's `text` for `segment` (always set: the same object as `detection.segment`), and the `detection` |
 | `ContextUpdate` | `agent.AgentNode` | a context line for a segment (published again when the line changes) |

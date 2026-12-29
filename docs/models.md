@@ -26,7 +26,7 @@ graph = Graph([..., AgentNode(model, "You watch a camera.", toolset=[alert]),
 - **`prepare()`** downloads and loads the model now; it is a no-op by default. Constructors load nothing, and a model loads on its first call if nothing prepared it. `Graph(...)` prepares the models of its nodes when it is built (see [Preparing the models](concepts.md#preparing-the-models)). Make it idempotent and thread-safe.
 - **Threads:** the `VisionNode` calls `describe` on a worker thread, in the background, while the `AgentNode` calls `chat` on the graph's thread. A model shared by both must be thread-safe.
 
-A model of your own (a rule, another API, a test double) subclasses `Model`. The [getting started](getting-started.md) example has a stand-in with one rule.
+A model of your own (a rule, another API, a test double) subclasses `Model` and implements `generate` and `chat`.
 
 ## HostedModel
 
@@ -38,6 +38,13 @@ A model of your own (a rule, another API, a test double) subclasses `Model`. The
 - **Video:** it passes an even number of frames, which Qwen needs, already sampled (`do_sample_frames=False`).
 - **Tool calls:** it parses Qwen's XML `<tool_call>` format (`parse_tool_calls`).
 - **End of turn:** generation stops at `<|im_end|>`. The Qwen3.5 checkpoints only name `<|endoftext|>` as their end token, so without this the model ran on and wrote the next turns itself: made-up tool results and more tool calls, which were then executed. `parse_tool_calls` also keeps only the model's own turn (`own_turn`): anything after an invented `<tool_response>` or another speaker's turn is dropped.
+
+## CosmosModel
+
+`CosmosModel(model_id="nvidia/Cosmos-Reason2-2B", device="", thinking=False, *, trust_remote_code=True)` runs NVIDIA Cosmos-Reason2 (or Cosmos-Reason1) vision-language models in this process via Hugging Face `transformers`.
+
+- **Variants:** `nvidia/Cosmos-Reason2-2B`, `nvidia/Cosmos-Reason2-8B`, or `nvidia/Cosmos-Reason1-7B`. These are gated on Hugging Face: accept the license on the model card and log in with `huggingface-cli login` (or set `HF_TOKEN`).
+- **NIM / vLLM:** To call a remote NVIDIA NIM or vLLM server running Cosmos-Reason, use `OpenAIModel("nvidia/cosmos-reason2-8b", api_key=..., base_url="http://localhost:8000/v1")`.
 
 ## OllamaModel
 

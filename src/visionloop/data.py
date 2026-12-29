@@ -23,7 +23,7 @@ class Event:
 
     `source` is who published it, for debugging and to avoid loops: the Node that published it
     (Node.publish), the object that pushed it (`graph.push(event, source=...)`: e.g. a
-    StreamSource, or the TransportNode that received it from a peer), the Graph for what the graph
+    MediaSource, or the TransportNode that received it from a peer), the Graph for what the graph
     publishes itself (Begin, End, Error), or None when the app pushed it without saying. It is set
     once, by the first publish or push, keyword-only, and kept out of repr, equality and the
     transport codec. A node never receives the events it published itself."""
@@ -74,7 +74,7 @@ class MediaSegment(Event):
         Each decode (once per set of options) records `queued_s` (from `closed_at` to its start)
         and `decode_s` in `timings`, and sets `end_s` if it wasn't known. The frames live as long
         as the segment does. The segment's file is left in place: whoever created it removes it
-        and graph.close() releases it (StreamSource, MediaSource, TransportNode)."""
+        and graph.close() releases it (MediaSource, TransportNode)."""
         key = (fps, max_count, max_px)
         cached = self._decoded.get(key)
         if isinstance(cached, MediaSegment):
@@ -125,16 +125,6 @@ class MediaSegment(Event):
 
 
 @dataclass(eq=False)
-class ReleasedSegment(Event):
-    """A segment a RingBuffer let through: the ones it had stored when something was detected
-    (`segment.mode` BATCH), then the live ones (REALTIME) until nothing is detected for a while.
-    It's its own type so a TransportNode can send just these and not every captured segment;
-    the peer receives a plain MediaSegment."""
-
-    segment: MediaSegment
-
-
-@dataclass(eq=False)
 class DetectionResult(Event):
     """What a detector found in a segment. `label_probabilities` has P(label) for every label it was
     asked about; `targets` are the labels that count; `detected` is P(any target) >= threshold.
@@ -153,6 +143,7 @@ class DetectionResult(Event):
     duration_s: float
     frame_times_s: list = field(default_factory=list)
     segment: MediaSegment = None  # always set once published (see above)
+    detect_bounding_box: bool = True
 
     def to_dict(self):
         return {
@@ -163,7 +154,15 @@ class DetectionResult(Event):
             "answers": self.answers,
             "duration_s": self.duration_s,
             "frame_times_s": self.frame_times_s,
+            "detect_bounding_box": self.detect_bounding_box,
         }
+
+    @property
+    def boxes(self):
+        """Bounding boxes from `answers['boxes']` when `detect_bounding_box` is True, else []."""
+        if not self.detect_bounding_box or not isinstance(self.answers, dict):
+            return []
+        return list(self.answers.get("boxes") or ())
 
     def _top(self):
         return sorted(
@@ -172,9 +171,23 @@ class DetectionResult(Event):
 
     def objects(self, min_p=0.05):
         """Target labels with P >= min_p, most likely first, as {label, confidence, box, tags}.
-        box and tags are None and [] for detectors that don't localize."""
+        `box` is the highest-confidence bounding box for that label when available and
+        `detect_bounding_box` is True, else None; `tags` is []."""
+        best_box = {}
+        for entry in self.boxes:
+            label = entry.get("label")
+            if label is None or "box" not in entry:
+                continue
+            prev = best_box.get(label)
+            if prev is None or entry.get("confidence", 0.0) > prev.get("confidence", 0.0):
+                best_box[label] = entry
         return [
-            {"label": label, "confidence": round(p, 4), "box": None, "tags": []}
+            {
+                "label": label,
+                "confidence": round(p, 4),
+                "box": best_box[label]["box"] if label in best_box else None,
+                "tags": [],
+            }
             for p, label in self._top()
             if p >= min_p
         ]

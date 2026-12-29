@@ -1,7 +1,7 @@
 """The default client: records the camera, keeps the last seconds in a ring buffer, detects
 objects, and sends the video around each detection to a server.
 
-    MediaSource ► RingBuffer ► DetectionNode ► TransportNode ═══► server
+    MediaSource ► DetectionNode ► TransportNode (RingBuffer) ═══► server
 
 As a class:
 
@@ -25,9 +25,9 @@ import argparse
 import logging
 import sys
 
-from .data import AgentResult, ContextUpdate, DetectionResult, End, Error, ReleasedSegment, ToolResponse, fmt_time
+from .data import AgentResult, ContextUpdate, DetectionResult, End, Error, MediaSegment, ToolResponse, fmt_time
 from .graph import Graph
-from .media import MediaSource, RingBuffer
+from .media import MediaSource
 from .transport import TransportNode
 
 log = logging.getLogger(__name__)
@@ -47,7 +47,7 @@ def describe_received(item):
 
 
 class Client:
-    """MediaSource ► RingBuffer ► DetectionNode ► TransportNode, in one graph.
+    """MediaSource ► DetectionNode ► TransportNode (with internal RingBuffer), in one graph.
 
     `url`: the server (ws://host:port) or a Transport. `objects`: what to detect (COCO names for
     the default YOLO detector); empty or None sends every chunk. `detector`: any Detector
@@ -63,7 +63,7 @@ class Client:
         detector=None,
         device=None,
         source=None,
-        chunk_s=4.0,
+        chunk_s=1.0,
         buffer_s=8.0,
         idle_s=15.0,
         threshold=0.5,
@@ -77,13 +77,22 @@ class Client:
         from .detection import DetectionNode
 
         self.camera = MediaSource(device=device, source=source, chunk_s=chunk_s, **camera_options)
-        self.ring = RingBuffer(buffer_s=buffer_s, idle_s=idle_s, trigger=bool(objects))
-        self.detection = DetectionNode(objects, detector, threshold=threshold, fps=detect_fps) if objects else None
-        self.link = TransportNode(url, send=[ReleasedSegment, End, *send], on_receive=on_receive or self._print)
-        chain = [self.camera, self.ring] + ([self.detection] if self.detection else []) + list(nodes) + [self.link]
+        self.detection = DetectionNode(detector, objects, threshold=threshold, fps=detect_fps) if objects else None
+        self.link = TransportNode(
+            url,
+            send=[MediaSegment, End, *send],
+            buffer_s=buffer_s,
+            idle_s=idle_s,
+            on_receive=on_receive or self._print,
+        )
+        chain = [self.camera] + ([self.detection] if self.detection else []) + list(nodes) + [self.link]
         self.graph = Graph(chain, name="client", trace=trace)
         self.response = None
         self._stopped = False
+
+    @property
+    def ring(self):
+        return self.link._ring
 
     @staticmethod
     def _print(item):
@@ -145,7 +154,7 @@ def main(argv=None):
         default="person",
         help="comma-separated objects to detect (COCO names for YOLO); '' sends every chunk",
     )
-    p.add_argument("--chunk", type=float, default=4.0, help="chunk length in seconds (default 4)")
+    p.add_argument("--chunk", type=float, default=1.0, help="chunk length in seconds (default 1)")
     p.add_argument("--buffer", type=float, default=8.0, help="seconds kept before a detection (default 8)")
     p.add_argument("--idle", type=float, default=15.0, help="stop sending after this many seconds without a detection")
     p.add_argument("--threshold", type=float, default=0.5, help="detection confidence (default 0.5)")
@@ -177,14 +186,14 @@ def main(argv=None):
         DetectionResult, lambda d: print("client   detect   #%d %s" % (d.segment.index, d.short()), flush=True)
     )
     client.graph.subscribe(
-        ReleasedSegment,
+        MediaSegment,
         lambda r: print(
             "client   send     #%d %s %s-%s"
             % (
-                r.segment.index,
-                r.segment.mode,
-                fmt_time(r.segment.start_s),
-                fmt_time(r.segment.end_s or r.segment.start_s),
+                r.index,
+                r.mode,
+                fmt_time(r.start_s),
+                fmt_time(r.end_s or r.start_s),
             ),
             flush=True,
         ),

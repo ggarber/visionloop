@@ -1,4 +1,4 @@
-"""The basic agent's client: sends the camera (or a video file) to the server in 4 s chunks and
+"""The basic agent's client: sends the camera (or a video file) to the server in 1 s chunks and
 prints what comes back: the agent's timeline as it grows, then its answer.
 
     python examples/basic_agent/client.py                         # the default camera

@@ -1,5 +1,5 @@
 site_name: VisionLoop
-site_description: Agents that watch video, as a graph of nodes
+site_description: "Agents that watch video: detect, describe, keep context and act with tools, as a graph of nodes"
 repo_url: https://github.com/ggarber/visionloop
 edit_uri: edit/main/docs/
 docs_dir: docs
@@ -51,11 +51,11 @@ nav:
       - Tracing: tracing.md
   - Input and Output:
       - Camera: camera.md
-      - Stream: stream.md
+      - "MediaSegment & RingBuffer": stream.md
       - Transport: transport.md
       - Default client: client.md
   - Nodes:
-      - Detection: detection.md
+      - DetectionNode: detection.md
       - VisionNode: vision.md
       - AgentNode:
           - "AgentNode, Context, Tools": agent.md

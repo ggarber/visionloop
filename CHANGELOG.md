@@ -4,16 +4,22 @@ All notable changes to visionloop (`pip install visionloop`). The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (before 1.0, a minor version may break the API).
 
-## Unreleased
-
 ## 0.5.0 - 2026-12-28
 
 ### Added
+- `Graph` context manager (`with Graph(...) as graph:` calls `close()` on normal exit and `cancel(wait=True)` on exception).
+- `CosmosModel` in `visionloop.models` for NVIDIA Cosmos-Reason2 (`nvidia/Cosmos-Reason2-2B` / `8B`) via Hugging Face `transformers`, with JSON `<tool_call>` parsing and `trust_remote_code` support in `HostedModel`.
+- `VisionNode(..., window_s=0.0)` to group consecutive short `MediaSegment`s into larger description windows, with `overlap_s` now able to span multiple preceding segments and pending windows flushed automatically before `End`.
 - `TransportNode` and `WebSocketTransport` (`server=True`) now accept multiple concurrent peer connections and support `receive=(...)` (e.g. `receive=[MediaSegment]`) so a viewer can connect over WebSocket and receive forwarded `MediaSegment`s as well as graph events (`ToolRequest`, `ToolResponse`, `ContextUpdate`, `AgentResult`) without echoing back to the publisher.
 - Optional shared-key authentication (disabled by default) on `TransportNode` / `WebSocketTransport` via `?token=...` / `?key=...` in the URL or `token=...`.
 - `AgentNode(..., trigger=None, trigger_mode="any")`: choose what triggers the agent loop on `End` (`DetectionResult`, `VisionResult`, specific `VisionNode`(s), or requiring all with `trigger_mode="all"`), independent of which `VisionNode`s populate context; defaults to `VisionResult` when a `VisionNode` is in the graph and `DetectionResult` otherwise.
 - `OllamaModel`, `GeminiModel`, and `AnthropicModel` in `visionloop.models` (alongside `OpenAIModel` and `HostedModel` for Qwen).
 - `JevDetector` (TypeSafe Jev `/v1/systemone` API) and `TevDetector` (local `togethercomputer/Tev1-4B-experimental` or OpenAI-compatible API) in `visionloop.detection` (alongside `LayaDetector`, `YoloDetector`, and `OpenAIDetector`).
+
+### Changed
+- **Breaking:** `DetectionNode(detector=None, query=None, ...)` now takes `detector` first for consistency with `VisionNode(model, ...)` and `AgentNode(model, ...)` (the 1-argument shorthand `DetectionNode(["person"])` still defaults to `YoloDetector()`).
+- **Breaking:** removed `ReleasedSegment`; `RingBuffer` is now a helper inside sender `TransportNode` instances rather than a graph `Node`. A sender `TransportNode` automatically detects if a `DetectionNode` is in the graph: if so, it buffers media in `RingBuffer` and waits for a positive `DetectionResult` before sending; otherwise it sends immediately. `Client` now uses `MediaSource ► DetectionNode ► TransportNode`.
+- `MediaSource` and `Client` now default `chunk_s` to `1.0` s (configurable) so detection runs on shorter 1 s `MediaSegment`s with lower latency.
 
 ## 0.4.1 - 2026-12-28
 

@@ -73,12 +73,12 @@ def main():
         [
             link,
             DetectionNode(
+                detector,
                 Query(
                     criteria={"person": "a person", "nothing": "no person, an empty scene"},
                     targets=["person"],
                     threshold=0.6,
                 ),
-                detector,
             ),
             # The VisionNode describes the windows where a person was detected, in the background;
             # the AgentNode records each detection right away and adds the description once it's ready.

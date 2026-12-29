@@ -44,7 +44,7 @@ class MediaSource(Node):
     Call `start()` once the graph is built, and `stop()` to end the recording (the last, shorter
     chunk is pushed too). A file source ends by itself: `finished` is set, `wait()` returns.
     graph.close() calls `close()`, which stops ffmpeg if needed and removes the temporary folder.
-    The default chunk is 4 s.
+    The default chunk is 1 s.
     `realtime` (default True) reads a file at its own speed, as if it came from a camera.
 
     `fps` and `max_width` limit what is encoded; `input_args` replaces the camera input (any
@@ -55,7 +55,7 @@ class MediaSource(Node):
         self,
         device=None,
         source=None,
-        chunk_s=4.0,
+        chunk_s=1.0,
         fps=15,
         max_width=1280,
         realtime=True,

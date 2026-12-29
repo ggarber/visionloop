@@ -1,6 +1,6 @@
 # VisionLoop
 
-Agents that watch video. VisionLoop detects what's in a stream, describes what happens, keeps a running context, and acts with tools, as a graph of small nodes that talk over pub/sub. Think [pipecat](https://github.com/pipecat-ai/pipecat), but for video, and a graph instead of a fixed pipeline.
+Agents that watch video: detect, describe, keep context and act with tools, as a graph of small nodes that talk over pub/sub. Think [pipecat](https://github.com/pipecat-ai/pipecat), but for video, and a graph instead of a fixed pipeline.
 
 - **Live or recorded.** Feed it a fragmented MP4 while it arrives (a camera stream, an upload) and segments are analysed before the stream ends. A regular mp4 is cut by time once it's complete.
 - **Cheap first.** A small detector looks at every segment; the model only describes segments where something was found.
@@ -20,12 +20,12 @@ One install for everything: the graph, media input (camera, streams, ring buffer
 
 Python 3.10+, with `ffmpeg` and `ffprobe` on `PATH`. For development, clone it and `pip install -e .` (or `uv sync`). The latest `main`: `pip install git+https://github.com/ggarber/visionloop`.
 
-**Start with [Getting started](docs/getting-started.md)**: a whole agent that runs without a GPU or an API key ([`examples/getting_started/agent.py`](examples/getting_started/agent.py)), and how to make it real.
+**Start with [Getting started](docs/getting-started.md)**: a whole agent using YOLO and Qwen3.5 ([`examples/getting_started/agent.py`](examples/getting_started/agent.py)), and how to swap in other models and detectors.
 
 ## The idea
 
 ```
-MediaSource / StreamSource: a camera, a file or fMP4 bytes -> MediaSegment, pushed into the graph
+MediaSource: a camera, a file or an RTSP stream -> MediaSegment, pushed into the graph
 
 Graph (one dispatch thread, running an asyncio loop):
   Begin          (from the graph, first)
@@ -50,15 +50,15 @@ Graph (one dispatch thread, running an asyncio loop):
 | package | what |
 |---|---|
 | `graph.py` | `Node`, `Graph` (`push`, `publish`, `track`, `prepare`, `end`, `close`, `cancel`) |
-| `data.py` | `Event` and the built-in events: `Begin`, `MediaSegment`, `ReleasedSegment`, `DetectionResult`, `VisionResult`, `ContextUpdate`, `ToolRequest`, `ToolResponse`, `AgentResult`, `End`, `Error` |
-| `media/` | `MediaSource`: records a camera (or a file) with ffmpeg in chunks (`chunk_s`, configurable). `RingBuffer`: keeps the last seconds and releases them, then the live media, around detections. `StreamSource`: cuts a fragmented MP4 into segments while it arrives, or a regular mp4 by time once it's complete. Frame helpers (`extract`, `pick`, `contact_sheet`) |
-| `detection/` | `Detector` interface and `Query` (labels, targets, threshold). `LayaDetector` (local), `TevDetector` (local Tev1 or API), `YoloDetector` (local, OpenCV, COCO classes), `JevDetector` (Jev `/v1/systemone` API), `OpenAIDetector` (OpenAI API, JSON probabilities per label). `DetectionNode(query, detector=YoloDetector())`: decodes each segment, publishes the clip and the detection; `query` is a `Query` or object names (`["person", "dog"]`) |
-| `models/` | `Model` interface (`chat`, `generate`, `describe`), shared by the VisionNode and the AgentNode. `HostedModel`: Qwen3.5 with transformers in this process, with its `<tool_call>` parser. `OpenAIModel`, `OllamaModel`, `GeminiModel`, `AnthropicModel` |
+| `data.py` | `Event` and the built-in events: `Begin`, `MediaSegment`, `DetectionResult`, `VisionResult`, `ContextUpdate`, `ToolRequest`, `ToolResponse`, `AgentResult`, `End`, `Error` |
+| `media/` | `MediaSource`: records a camera (or a file) with ffmpeg in chunks (`chunk_s`, default `1.0` s, configurable). `RingBuffer`: helper used by sender `TransportNode` instances to keep the last seconds and release them, then live media, around detections. Frame helpers (`extract`, `pick`, `contact_sheet`) |
+| `detection/` | `Detector` interface and `Query` (labels, targets, threshold). `YoloDetector` (local, OpenCV, COCO classes), `LayaDetector` (local), `TevDetector` (local Tev1 or API), `JevDetector` (Jev `/v1/systemone` API), `OpenAIDetector` (OpenAI API, JSON probabilities per label). `DetectionNode(detector, query)`: decodes each segment, publishes the clip and the detection; `query` is a `Query` or object names (`["person", "dog"]`) |
+| `models/` | `Model` interface (`chat`, `generate`, `describe`), shared by the VisionNode and the AgentNode. `HostedModel`: Qwen3.5 with transformers in this process, with its `<tool_call>` parser. `CosmosModel`: NVIDIA Cosmos-Reason2. `OpenAIModel`, `OllamaModel`, `GeminiModel`, `AnthropicModel` |
 | `vision/` | `VisionNode(model, system_prompt)`: describes the segments where something was detected, in the background; a segment detected while a description is in progress is skipped, with a warning (`skip_if_busy=False` describes them all). One prompt, the system prompt (what to describe); the user message is built from the clip |
 | `agent/` | `AgentNode(model, system_prompt)`: keeps the context and, at the end, runs the tool loop. One prompt, the system prompt; the user message is the context's timeline. `Context`: tagged lines per window, compacted into a running summary (`llm_summarizer`). `Tool`, `@tool`, `Toolset`, `graph_tools` |
 | `memory/` | `Memory` interface (`add`, `search`, `clear`) and `ChromaMemory` (Chroma in-process, persistent in a folder): what an `AgentNode` keeps across sessions |
 | `transport/` | `TransportNode`: one graph in two processes, over a WebSocket |
-| `client.py` | `Client` and the `visionloop-client` command: MediaSource ► RingBuffer ► DetectionNode ► TransportNode |
+| `client.py` | `Client` and the `visionloop-client` command: MediaSource ► DetectionNode ► TransportNode (with internal RingBuffer) |
 | `notify.py` | `Notifier`: throttles what an agent sends (at most N per video, no near-duplicates) and fans it out to channels (`WebhookChannel`, `CallbackChannel`) |
 | `utils/` | helpers for any node: throttles (`SkipIfBusy`, `MinInterval`, `EveryN`, `Throttle`) that decide whether work may start now or is skipped |
 | `device.py` | picks cuda, mps or cpu |
@@ -74,30 +74,32 @@ The `VisionNode` and the `AgentNode` both take a `model`, and one instance can s
 ## One process
 
 ```python
-from visionloop import Graph, AgentResult
-from visionloop.agent import AgentNode, Tool
+from visionloop import Graph
+from visionloop.agent import AgentNode, tool
 from visionloop.detection import DetectionNode, LayaDetector, Query
-from visionloop.media import StreamSource
+from visionloop.media import MediaSource
 from visionloop.models import HostedModel
 from visionloop.vision import VisionNode
 
-model = HostedModel("Qwen/Qwen3.5-2B")      # or OpenAIModel("gpt-4.1-mini")
-alert = Tool("send_alert", "Notify the owner.", {"type": "object", "properties": {"message": {"type": "string"}}},
-             lambda args: print("ALERT", args["message"]) or {"ok": True})
-graph = Graph([
-    DetectionNode(Query(criteria={"person": "a human being", "nothing": "an empty scene"},
-                        targets=["person"], threshold=0.8), LayaDetector()),
-    VisionNode(model, "Describe what people do, in 2 sentences."),
-    AgentNode(model, "You watch a camera. Call send_alert if someone is there.", toolset=[alert]),
-])
-graph.subscribe(AgentResult, lambda r: print(r.text, r.tool_calls))
 
-source = StreamSource(graph)
-with open("clip.mp4", "rb") as f:
-    while chunk := f.read(64 * 1024):   # e.g. as a request body arrives
-        source.feed(chunk)
-source.end("clip.mp4")      # cuts it by time if it isn't a fragmented MP4
-graph.close()               # End: the agent answers; then the nodes and the source's files are released
+@tool
+def send_alert(message: str) -> dict:
+    """Notify the owner."""
+    print("ALERT", message)
+    return {"ok": True}
+
+
+model = HostedModel("Qwen/Qwen3.5-2B")      # or CosmosModel(), OpenAIModel("gpt-4.1-mini")
+camera = MediaSource(source="clip.mp4", realtime=False)
+with Graph([
+    camera,
+    DetectionNode(LayaDetector(), Query(criteria={"person": "a human being", "nothing": "an empty scene"},
+                                        targets=["person"], threshold=0.8)),
+    VisionNode(model, "Describe what people do, in 2 sentences."),
+    AgentNode(model, "You watch a camera. Call send_alert if someone is there.", toolset=[send_alert]),
+]):
+    camera.start()
+    camera.wait()
 ```
 
 Each node takes one prompt, its system prompt, as in Pipecat's LLM step (one system instruction; the rest comes from the context). The user messages are built for you: the `AgentNode` sends the timeline of the context, the `VisionNode` the frames with the clip's time range and detection.
@@ -105,7 +107,7 @@ Each node takes one prompt, its system prompt, as in Pipecat's LLM step (one sys
 ## Two machines, the default client, and tracing
 
 - A **`TransportNode`** (`visionloop.transport`) connects a graph to a graph in another process over a WebSocket, forwarding events and media both ways. One agent can then run part on a camera (decode, detect) and part on a server (describe, plan). See [docs/transport.md](docs/transport.md) and `examples/distributed/`.
-- **The default client** (`visionloop-client ws://server:8765 --objects person,dog`, or `Client("ws://server:8765", objects=["person"]).run()`): MediaSource ► RingBuffer ► DetectionNode ► TransportNode. While nothing is detected it keeps the last 8 s and sends nothing; then it sends those 8 s and the live chunks until nothing has been seen for 15 s. See [docs/client.md](docs/client.md).
+- **The default client** (`visionloop-client ws://server:8765 --objects person,dog`, or `Client("ws://server:8765", objects=["person"]).run()`): MediaSource ► DetectionNode ► TransportNode. While nothing is detected the `TransportNode`'s internal `RingBuffer` keeps the last 8 s and sends nothing; then it sends those 8 s and the live chunks until nothing has been seen for 15 s. See [docs/client.md](docs/client.md).
 - **`TRACE=1`** logs every event published in a graph, with its source, and every node that handles it. See [docs/tracing.md](docs/tracing.md).
 
 ## Examples

@@ -1,4 +1,4 @@
-"""The default client: records the camera in 4 s chunks, detects people with YOLO, and sends the
+"""The default client: records the camera in 1 s chunks, detects people with YOLO, and sends the
 8 s before a person appears, then the live video, to the server.
 
     pip install visionloop
@@ -19,7 +19,7 @@ def main():
     p.add_argument("--source", help="a video file instead of the camera")
     p.add_argument("--duration", type=float, help="seconds to record (default: until Ctrl-C)")
     args = p.parse_args()
-    client = Client(args.url, objects=["person"], source=args.source)  # 4 s chunks, 8 s buffer, 15 s idle
+    client = Client(args.url, objects=["person"], source=args.source)  # 1 s chunks, 8 s buffer, 15 s idle
     response = client.run(args.duration)  # prints the server's context lines and tool calls as they come
     print("answer:", response.text if response else "(none)")
 

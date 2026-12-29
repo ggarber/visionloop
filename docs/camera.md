@@ -3,14 +3,13 @@
 Media gets into a graph in one of two ways, and results get out of it through subscriptions or a transport:
 
 - **[MediaSource](#mediasource)**: a camera, a file or any ffmpeg input, recorded in chunks;
-- **[StreamSource](stream.md#streamsource)**: bytes that arrive from somewhere else, such as an upload or a stream;
 - **[TransportNode](transport.md)**: media and results to and from a graph in another process, and the [default client](client.md) built on it.
 
-Both sources push `MediaSegment`s. A [RingBuffer](stream.md#ringbuffer) can hold them until something is detected.
+`MediaSource` pushes `MediaSegment` events. A sender [TransportNode](transport.md) with a [DetectionNode](detection.md) in the graph holds them in its internal [RingBuffer](stream.md#ringbuffer) until something is detected.
 
 ## MediaSource
 
-`MediaSource(device=None, source=None, chunk_s=4.0, fps=15, max_width=1280, realtime=True, input_args=None, workdir=None)` is a node that records the **default camera** with ffmpeg. Each **chunk** of `chunk_s` seconds (configurable, 4.0 by default) is pushed into the graph as soon as it's complete, as a `MediaSegment` with mode `REALTIME`. Every chunk is a standalone MP4 (H.264, no audio) that starts with a keyframe.
+`MediaSource(device=None, source=None, chunk_s=1.0, fps=15, max_width=1280, realtime=True, input_args=None, workdir=None)` is a node that records the **default camera** with ffmpeg. Each **chunk** of `chunk_s` seconds (configurable, 1.0 by default for low latency) is pushed into the graph as soon as it's complete, as a `MediaSegment` with mode `REALTIME`. Every chunk is a standalone MP4 (H.264, no audio) that starts with a keyframe.
 
 ```python
 camera = MediaSource()

@@ -225,6 +225,10 @@ class Node:
         """Publishes `data` and returns an awaitable: see Graph.publish."""
         return self.graph.publish(data, source=self)
 
+    def flush(self):
+        """Flushes any buffered work before End settles. Called by Graph before End waits for
+        tracked tasks. No-op by default."""
+
     def close(self):
         """Releases what the node holds (processes, connections, temporary files). Called once by
         Graph.close() / Graph.cancel(), on the graph's thread, after the last item was handled.
@@ -317,7 +321,7 @@ class Graph:
 
     def on_close(self, fn):
         """Registers `fn()` to be called when the graph releases its nodes (close() or cancel()),
-        for things that aren't nodes but belong to the graph (e.g. a StreamSource's folder). They
+        for things that aren't nodes but belong to the graph (e.g. a temporary folder). They
         are released before the nodes, the last registered first."""
         self._on_close.append(fn)
 
@@ -424,6 +428,12 @@ class Graph:
                     "[%s]   %s's background task done (%.1f ms)", self.name, name, (time.monotonic() - started) * 1000
                 )
 
+    async def _flush(self):
+        for node in self.nodes:
+            result = node.flush()
+            if inspect.isawaitable(result):
+                await result
+
     async def _settle(self):
         """Before End: waits for the tracked tasks and handles what they published, until none is left."""
         while True:
@@ -513,6 +523,7 @@ class Graph:
                 if isinstance(data, _FromTask):
                     data = data.data
                 elif isinstance(data, End):
+                    await self._flush()
                     await self._settle()  # End waits for the tracked background work
                     if self._cancelled:
                         continue
@@ -583,6 +594,16 @@ class Graph:
             self._thread.join(timeout)
             return not self._thread.is_alive()
         return mark.event.wait(timeout)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        if exc_type is not None:
+            self.cancel(wait=True)
+        else:
+            self.close()
+        return False
 
     def close(self, timeout=None):
         """Ends the stream if end() wasn't called (End, after everything queued so far), waits

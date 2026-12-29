@@ -141,7 +141,7 @@ def main():
     graph = Graph(
         [
             link,  # input: the client's segments
-            DetectionNode(query, YoloDetector()),  # detection on every segment
+            DetectionNode(YoloDetector(), query),  # detection on every segment
             agent,  # the timeline, the tool, the answer
             PlanOnDetection(agent),  # plan during the stream, on a detection
             vision,  # describes with the agent's current focus

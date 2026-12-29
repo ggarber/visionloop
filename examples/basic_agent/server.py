@@ -64,7 +64,7 @@ def main():
             # Input: the client's segments arrive here; the timeline and the answer go back.
             TransportNode("ws://%s:%d" % (args.host, args.port), server=True, send=[ContextUpdate, AgentResult]),
             # Detection: decodes each segment once and asks the detector.
-            DetectionNode(query, detector),
+            DetectionNode(detector, query),
             # Vision: describes the windows where something was detected, in the background (a window
             # detected while a description is in progress is skipped, with a warning); the agent adds
             # each description to its timeline, and End waits for the last one.

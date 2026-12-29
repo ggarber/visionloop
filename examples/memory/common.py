@@ -65,12 +65,12 @@ def run_session(name, video, agent, workdir):
         [
             camera,
             DetectionNode(
+                MotionDetector(),
                 Query(
                     criteria={"movement": "the picture moves", "nothing": "a still picture"},
                     targets=["movement"],
                     threshold=0.1,
                 ),
-                MotionDetector(),
             ),
             agent,
         ],

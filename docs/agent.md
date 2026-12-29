@@ -24,11 +24,11 @@ AgentNode(HostedModel(), "You watch a camera. Call send_alert if a person is the
 - **`events`** says which results become context lines: `(VisionResult,)` by default, or `(VisionResult, DetectionResult)` to also add a `<detection>` line for every segment (what the detector found, also "nothing detected"), before its `<perception>` line. An AgentNode without a `VisionNode` needs `DetectionResult` in `events`, or its timeline stays empty. The default prompt template follows `events` (`PROMPT_TEMPLATE`, or `DETECTION_PROMPT_TEMPLATE` with detections). `<error>` lines are always added.
 - On **`End`** (published by the graph when the stream ends, see [Concepts](concepts.md#lifecycle)) it runs the **tool loop** once:
     1. The system message (the system prompt) and the user message (the timeline) go to `model.chat(...)`.
-    2. Each tool call is published as `ToolRequest`, run concurrently with `asyncio.gather` (supporting sync and `async` tools, plus `timeout_secs`), and published as `ToolResponse`; the result goes back to the model with matching `tool_call_id`s.
+    2. Each tool call is published as `ToolRequest`, run concurrently with `asyncio.gather` (supporting sync and `async` tools, plus `timeout_secs`), and published as `ToolResponse`; the result goes back to the model with matching `tool_call_id` fields.
     3. If all executed tools in a turn are silent (`Tool(..., silent=True)` or returning `ToolResult(data, run_llm=False)`), the loop stops without an extra LLM turn.
     4. Otherwise this repeats for up to `max_turns`. The final answer is published as a `AgentResult` with its tool calls and stats.
 - A call already made with the same arguments isn't run again. Small models tend to repeat a call every turn.
-- With `require_detection` (the default), `trigger` controls what starts the agent loop on `End`: `DetectionResult`, `VisionResult`, a specific `VisionNode` (so multiple `VisionNode`s can all populate context while only selected one(s) trigger the loop), or a tuple of them with `trigger_mode="any"` (default) or `"all"` (require all). By default (`trigger=None`), it triggers on any `VisionResult` when a `VisionNode` is in the graph, and on `DetectionResult` otherwise.
+- With `require_detection` (the default), `trigger` controls what starts the agent loop on `End`: `DetectionResult`, `VisionResult`, a specific `VisionNode` (so multiple `VisionNode` instances can all populate context while only selected one(s) trigger the loop), or a tuple of them with `trigger_mode="any"` (default) or `"all"` (require all). By default (`trigger=None`), it triggers on any `VisionResult` when a `VisionNode` is in the graph, and on `DetectionResult` otherwise.
 - `thinking` is passed to the model on every turn (`None`: the model's default).
 - `memory`, `recall_k`, `memory_tools`, `remember_session`: what it keeps across sessions, see [Memory](memory.md).
 
@@ -114,7 +114,7 @@ If `fn` raises or times out (`timeout_secs`), the model gets `{"error": "..."}` 
 
 ### Giving tools to the node
 
-Pass a list of `Tool`s, or a `Toolset`, to the constructor:
+Pass a list of `Tool` objects, or a `Toolset`, to the constructor:
 
 ```python
 node = AgentNode(model, "You watch a camera.", toolset=[alert])

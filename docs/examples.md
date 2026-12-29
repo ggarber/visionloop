@@ -133,7 +133,7 @@ OPENAI_API_KEY=... python examples/alert_on_person/server.py --detector openai -
 
 One agent on two machines, connected by a [TransportNode](transport.md). This time the video stays on the camera:
 
-- **Client** (e.g. a camera): a `MediaSource` followed by a `DetectionNode`. It sends only the `DetectionResult`s.
+- **Client** (e.g. a camera): a `MediaSource` followed by a `DetectionNode`. It sends only `DetectionResult` events.
 - **Server:** an `AgentNode` that plans with the client's detections in its context. Its tool results and answer come back to the client.
 
 ```bash

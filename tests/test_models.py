@@ -565,5 +565,23 @@ class ProvidersTest(unittest.TestCase):
                     server.close()
 
 
+class CosmosModelTest(unittest.TestCase):
+    def test_cosmos_defaults_and_json_tool_call_parsing(self):
+        from visionloop.models import CosmosModel, parse_tool_calls
+
+        model = CosmosModel()
+        self.assertEqual(model.model_id, "nvidia/Cosmos-Reason2-2B")
+        self.assertTrue(model.trust_remote_code)
+        self.assertFalse(model.prepared)
+
+        content, calls = parse_tool_calls(
+            '<tool_call>{"name": "send_alert", "arguments": {"message": "hi"}}</tool_call>'
+        )
+        self.assertEqual(content, "")
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0]["name"], "send_alert")
+        self.assertEqual(calls[0]["arguments"], {"message": "hi"})
+
+
 if __name__ == "__main__":
     unittest.main()

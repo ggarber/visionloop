@@ -68,7 +68,7 @@ class ReconfigureOnce(Node):
 
 def main():
     model = StubModel()
-    detect = DetectionNode(Query({"person": "person", "nothing": "nothing"}, ["person"], 0.5), AlwaysPerson())
+    detect = DetectionNode(AlwaysPerson(), Query({"person": "person", "nothing": "nothing"}, ["person"], 0.5))
     vision = VisionNode(model, "Describe the room.", skip_if_busy=False)
     agent = AgentNode(
         model,

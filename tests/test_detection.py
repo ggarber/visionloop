@@ -78,7 +78,7 @@ class ObjectsQueryTest(unittest.TestCase):
 class DetectionNodeTest(unittest.TestCase):
     def test_query_threshold_override_does_not_mutate_original(self):
         original = Query(criteria={"person": "person", "nothing": "none"}, targets=["person"], threshold=0.5)
-        node = DetectionNode(original, detector=StubDetector(), threshold=0.8, name="custom-detect")
+        node = DetectionNode(StubDetector(), original, threshold=0.8, name="custom-detect")
         self.assertEqual(original.threshold, 0.5)
         self.assertEqual(node.query.threshold, 0.8)
         self.assertEqual(node.objects, ["person"])
@@ -86,7 +86,7 @@ class DetectionNodeTest(unittest.TestCase):
 
     def test_publishes_detection_with_segment_and_timing(self):
         det = StubDetector(probability=0.85)
-        node = DetectionNode("person, dog", detector=det, threshold=0.5)
+        node = DetectionNode(det, "person, dog", threshold=0.5)
         g = Graph([node])
         results = []
         g.subscribe(DetectionResult, results.append)
@@ -103,7 +103,7 @@ class DetectionNodeTest(unittest.TestCase):
 
     def test_disabled_skips_detection(self):
         det = StubDetector()
-        node = DetectionNode("person", detector=det)
+        node = DetectionNode(det, "person")
         node.enabled = False
         g = Graph([node])
         results = []
@@ -115,7 +115,7 @@ class DetectionNodeTest(unittest.TestCase):
         self.assertEqual(det.calls, [])
 
     def test_detector_failure_publishes_error(self):
-        node = DetectionNode("person", detector=StubDetector(fail=True))
+        node = DetectionNode(StubDetector(fail=True), "person")
         g = Graph([node])
         errors = []
         g.subscribe(Error, errors.append)
@@ -133,7 +133,7 @@ class DetectionNodeTest(unittest.TestCase):
             f.write(b"not a valid mp4")
             bad_path = f.name
         try:
-            node = DetectionNode("person", detector=StubDetector())
+            node = DetectionNode(StubDetector(), "person")
             g = Graph([node])
             errors = []
             g.subscribe(Error, errors.append)
@@ -146,6 +146,42 @@ class DetectionNodeTest(unittest.TestCase):
             self.assertIs(errors[0].segment, seg)
         finally:
             os.remove(bad_path)
+
+    def test_bounding_boxes_propagated_and_toggled(self):
+        class BoxDetector(Detector):
+            def detect(self, segment, query):
+                return DetectionResult(
+                    True,
+                    0.9,
+                    {"person": 0.9, "nothing": 0.1},
+                    ["person"],
+                    {
+                        "boxes": [
+                            {"label": "person", "confidence": 0.7, "box": [1, 2, 3, 4], "time": 0.0},
+                            {"label": "person", "confidence": 0.9, "box": [10, 20, 30, 40], "time": 1.0},
+                        ]
+                    },
+                    segment.duration_s,
+                    list(segment.times),
+                )
+
+        g1 = Graph([DetectionNode(BoxDetector(), "person")])
+        out1 = []
+        g1.subscribe(DetectionResult, out1.append)
+        g1.push(decoded_segment(0))
+        g1.close(5)
+        self.assertTrue(out1[0].detect_bounding_box)
+        self.assertEqual(len(out1[0].boxes), 2)
+        self.assertEqual(out1[0].objects()[0]["box"], [10, 20, 30, 40])
+
+        g2 = Graph([DetectionNode(BoxDetector(), "person", detect_bounding_box=False)])
+        out2 = []
+        g2.subscribe(DetectionResult, out2.append)
+        g2.push(decoded_segment(0))
+        g2.close(5)
+        self.assertFalse(out2[0].detect_bounding_box)
+        self.assertEqual(out2[0].boxes, [])
+        self.assertIsNone(out2[0].objects()[0]["box"])
 
 
 class StubModel(Model):
@@ -191,7 +227,7 @@ def collect_events(graph, *types):
 
 class GraphCombinationsTest(unittest.TestCase):
     def test_detection_only(self):
-        g = Graph([DetectionNode("person", detector=SelectiveDetector({0}))])
+        g = Graph([DetectionNode(SelectiveDetector({0}), "person")])
         events = collect_events(g, DetectionResult, VisionResult, AgentResult)
         g.push(decoded_segment(0))
         g.push(decoded_segment(1))
@@ -204,7 +240,7 @@ class GraphCombinationsTest(unittest.TestCase):
         model = StubModel()
         g = Graph(
             [
-                DetectionNode("person", detector=SelectiveDetector({1})),
+                DetectionNode(SelectiveDetector({1}), "person"),
                 VisionNode(model, "Describe.", skip_if_busy=False),
             ]
         )
@@ -226,7 +262,7 @@ class GraphCombinationsTest(unittest.TestCase):
         model = StubModel()
         g = Graph(
             [
-                DetectionNode("person", detector=SelectiveDetector({0})),
+                DetectionNode(SelectiveDetector({0}), "person"),
                 AgentNode(model, "Watch.", events=(DetectionResult,)),
             ]
         )
@@ -248,7 +284,7 @@ class GraphCombinationsTest(unittest.TestCase):
         model = StubModel()
         g = Graph(
             [
-                DetectionNode("person", detector=SelectiveDetector({0})),
+                DetectionNode(SelectiveDetector({0}), "person"),
                 VisionNode(model, "Describe.", skip_if_busy=False),
                 AgentNode(model, "Watch."),
             ]
@@ -308,6 +344,12 @@ class GraphCombinationsTest(unittest.TestCase):
 
         self.assertEqual(model.prompts, [])
         self.assertEqual(results, [])
+
+    def test_shorthand_and_swapped_args(self):
+        node = DetectionNode(["person", "dog"])
+        self.assertEqual(node.objects, ["person", "dog"])
+        with self.assertRaises(TypeError):
+            DetectionNode("person", StubDetector())
 
 
 if __name__ == "__main__":
