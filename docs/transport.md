@@ -4,7 +4,7 @@ A `TransportNode` connects a graph to a graph in **another process**, so the nod
 
 ```
 client (camera)                                        server
-StreamSource ► DetectionNode ► Transport ═══ Transport ► AgentNode (context, tool loop)
+MediaSource ► DetectionNode ► Transport ═══ Transport ► AgentNode (context, tool loop)
                                               ▲                │
                                               └── ContextUpdate, ToolResponse, AgentResult ◄┘
 ```

@@ -321,7 +321,7 @@ class Graph:
 
     def on_close(self, fn):
         """Registers `fn()` to be called when the graph releases its nodes (close() or cancel()),
-        for things that aren't nodes but belong to the graph (e.g. a StreamSource's folder). They
+        for things that aren't nodes but belong to the graph (e.g. a temporary folder). They
         are released before the nodes, the last registered first."""
         self._on_close.append(fn)
 

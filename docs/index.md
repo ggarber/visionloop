@@ -186,7 +186,7 @@ Python 3.10+, with `ffmpeg` and `ffprobe` on `PATH`. Start with [Getting started
 | [Data](data.md) | the data types nodes pass around |
 | **Input and Output** | |
 | [Camera](camera.md) | `MediaSource`: a camera or a file, in chunks |
-| [Stream](stream.md) | `StreamSource`, `MediaSegment.decode()`, `RingBuffer` |
+| [MediaSegment & RingBuffer](stream.md) | `MediaSegment.decode()`, `RingBuffer` |
 | [Transport](transport.md) | `TransportNode`: one agent split across two machines (e.g. camera and server) over WebSocket |
 | [Default client](client.md) | `visionloop-client`: camera ► ring buffer ► YOLO ► server, as a class or from the command line |
 | **Nodes** | |

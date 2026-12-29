@@ -25,7 +25,7 @@ Python 3.10+, with `ffmpeg` and `ffprobe` on `PATH`. For development, clone it a
 ## The idea
 
 ```
-MediaSource / StreamSource: a camera, a file or fMP4 bytes -> MediaSegment, pushed into the graph
+MediaSource: a camera, a file or an RTSP stream -> MediaSegment, pushed into the graph
 
 Graph (one dispatch thread, running an asyncio loop):
   Begin          (from the graph, first)
@@ -51,7 +51,7 @@ Graph (one dispatch thread, running an asyncio loop):
 |---|---|
 | `graph.py` | `Node`, `Graph` (`push`, `publish`, `track`, `prepare`, `end`, `close`, `cancel`) |
 | `data.py` | `Event` and the built-in events: `Begin`, `MediaSegment`, `DetectionResult`, `VisionResult`, `ContextUpdate`, `ToolRequest`, `ToolResponse`, `AgentResult`, `End`, `Error` |
-| `media/` | `MediaSource`: records a camera (or a file) with ffmpeg in chunks (`chunk_s`, default `1.0` s, configurable). `RingBuffer`: helper used by sender `TransportNode` instances to keep the last seconds and release them, then live media, around detections. `StreamSource`: cuts a fragmented MP4 into segments while it arrives, or a regular mp4 by time once it's complete. Frame helpers (`extract`, `pick`, `contact_sheet`) |
+| `media/` | `MediaSource`: records a camera (or a file) with ffmpeg in chunks (`chunk_s`, default `1.0` s, configurable). `RingBuffer`: helper used by sender `TransportNode` instances to keep the last seconds and release them, then live media, around detections. Frame helpers (`extract`, `pick`, `contact_sheet`) |
 | `detection/` | `Detector` interface and `Query` (labels, targets, threshold). `YoloDetector` (local, OpenCV, COCO classes), `LayaDetector` (local), `TevDetector` (local Tev1 or API), `JevDetector` (Jev `/v1/systemone` API), `OpenAIDetector` (OpenAI API, JSON probabilities per label). `DetectionNode(detector, query)`: decodes each segment, publishes the clip and the detection; `query` is a `Query` or object names (`["person", "dog"]`) |
 | `models/` | `Model` interface (`chat`, `generate`, `describe`), shared by the VisionNode and the AgentNode. `HostedModel`: Qwen3.5 with transformers in this process, with its `<tool_call>` parser. `CosmosModel`: NVIDIA Cosmos-Reason2. `OpenAIModel`, `OllamaModel`, `GeminiModel`, `AnthropicModel` |
 | `vision/` | `VisionNode(model, system_prompt)`: describes the segments where something was detected, in the background; a segment detected while a description is in progress is skipped, with a warning (`skip_if_busy=False` describes them all). One prompt, the system prompt (what to describe); the user message is built from the clip |
@@ -77,7 +77,7 @@ The `VisionNode` and the `AgentNode` both take a `model`, and one instance can s
 from visionloop import Graph
 from visionloop.agent import AgentNode, tool
 from visionloop.detection import DetectionNode, LayaDetector, Query
-from visionloop.media import StreamSource
+from visionloop.media import MediaSource
 from visionloop.models import HostedModel
 from visionloop.vision import VisionNode
 
@@ -90,17 +90,16 @@ def send_alert(message: str) -> dict:
 
 
 model = HostedModel("Qwen/Qwen3.5-2B")      # or CosmosModel(), OpenAIModel("gpt-4.1-mini")
+camera = MediaSource(source="clip.mp4", realtime=False)
 with Graph([
+    camera,
     DetectionNode(LayaDetector(), Query(criteria={"person": "a human being", "nothing": "an empty scene"},
                                         targets=["person"], threshold=0.8)),
     VisionNode(model, "Describe what people do, in 2 sentences."),
     AgentNode(model, "You watch a camera. Call send_alert if someone is there.", toolset=[send_alert]),
-]) as graph:
-    source = StreamSource(graph)
-    with open("clip.mp4", "rb") as f:
-        while chunk := f.read(64 * 1024):   # e.g. as a request body arrives
-            source.feed(chunk)
-    source.end("clip.mp4")                  # cuts it by time if it isn't a fragmented MP4
+]):
+    camera.start()
+    camera.wait()
 ```
 
 Each node takes one prompt, its system prompt, as in Pipecat's LLM step (one system instruction; the rest comes from the context). The user messages are built for you: the `AgentNode` sends the timeline of the context, the `VisionNode` the frames with the clip's time range and detection.

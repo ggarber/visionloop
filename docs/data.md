@@ -34,7 +34,7 @@ class PersonCount(Event):
 | type | published by | what |
 |---|---|---|
 | `Begin` | the graph, once, first | the stream starts: `graph` (its name), `started_at` (wall-clock time) |
-| `MediaSegment` | `media.MediaSource`, `media.StreamSource`, a `TransportNode` (or you) | a piece of media: `index`, `mode` (`BATCH` for recorded media, `REALTIME` for live), `start_s`, `end_s`, `trim_s` (leading overlap seconds to skip on decode), the file, per-node `timings`. `await segment.decode()` populates `frames`, `times`, `duration_s` and `fps` |
+| `MediaSegment` | `media.MediaSource`, a `TransportNode` (or you) | a piece of media: `index`, `mode` (`BATCH` for recorded media, `REALTIME` for live), `start_s`, `end_s`, `trim_s` (leading overlap seconds to skip on decode), the file, per-node `timings`. `await segment.decode()` populates `frames`, `times`, `duration_s` and `fps` |
 | `DetectionResult` | `detection.DetectionNode` | `label_probabilities`, `detected`, `probability`; `segment`, the decoded `MediaSegment` it was detected in (always set, with `.frames`); helpers `objects()`, `short()`, `summary()` |
 | `VisionResult` | `vision.VisionNode` | the model's `text` for `segment` (always set: the same object as `detection.segment`), and the `detection` |
 | `ContextUpdate` | `agent.AgentNode` | a context line for a segment (published again when the line changes) |

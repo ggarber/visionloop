@@ -23,7 +23,7 @@ class Event:
 
     `source` is who published it, for debugging and to avoid loops: the Node that published it
     (Node.publish), the object that pushed it (`graph.push(event, source=...)`: e.g. a
-    StreamSource, or the TransportNode that received it from a peer), the Graph for what the graph
+    MediaSource, or the TransportNode that received it from a peer), the Graph for what the graph
     publishes itself (Begin, End, Error), or None when the app pushed it without saying. It is set
     once, by the first publish or push, keyword-only, and kept out of repr, equality and the
     transport codec. A node never receives the events it published itself."""
@@ -74,7 +74,7 @@ class MediaSegment(Event):
         Each decode (once per set of options) records `queued_s` (from `closed_at` to its start)
         and `decode_s` in `timings`, and sets `end_s` if it wasn't known. The frames live as long
         as the segment does. The segment's file is left in place: whoever created it removes it
-        and graph.close() releases it (StreamSource, MediaSource, TransportNode)."""
+        and graph.close() releases it (MediaSource, TransportNode)."""
         key = (fps, max_count, max_px)
         cached = self._decoded.get(key)
         if isinstance(cached, MediaSegment):

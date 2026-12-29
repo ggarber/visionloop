@@ -51,7 +51,7 @@ nav:
       - Tracing: tracing.md
   - Input and Output:
       - Camera: camera.md
-      - Stream: stream.md
+      - "MediaSegment & RingBuffer": stream.md
       - Transport: transport.md
       - Default client: client.md
   - Nodes:
